@@ -1,18 +1,27 @@
 import { useState } from "react";
+import type { ChangeEvent } from "react";
 import { Puck } from "@puckeditor/core";
-import { ArrowLeft, LayoutTemplate, Monitor, Smartphone, Tablet } from "lucide-react";
+import {
+  ArrowLeft, LayoutTemplate, Monitor, Smartphone, Tablet, Download, Upload,
+  FileJson, WandSparkles
+} from "lucide-react";
 
 const STORAGE_KEY = "adailson-studio-puck-page";
 
 const config: any = {
   categories: {
-    structure: { title: "Estrutura", components: ["Section", "Columns", "Spacer"] },
-    typography: { title: "Textos", components: ["Heading", "Paragraph", "Eyebrow"] },
-    media: { title: "Mídia", components: ["ImageBlock"] },
+    structure: { title: "Estrutura", components: ["Section", "Columns", "Spacer", "Divider"] },
+    navigation: { title: "Navegação", components: ["SiteHeader", "SiteFooter"] },
+    typography: { title: "Textos", components: ["Heading", "Paragraph", "Eyebrow", "BulletList", "QuoteBlock", "FaqItem"] },
+    media: { title: "Mídia", components: ["ImageBlock", "ImageGallery", "VideoEmbed"] },
+    cards: { title: "Cards e destaques", components: ["InfoCard", "CalloutBanner"] },
     actions: { title: "Ações", components: ["ButtonBlock"] }
   },
   root: {
     fields: {
+      seoTitle: { type: "text", label: "SEO · Título da página" },
+      seoDescription: { type: "textarea", label: "SEO · Descrição para buscadores" },
+      pageSlug: { type: "text", label: "SEO · Endereço amigável (slug)" },
       pageBackground: { type: "text", label: "Fundo da página" },
       contentWidth: {
         type: "select",
@@ -25,14 +34,51 @@ const config: any = {
         ]
       }
     },
-    defaultProps: { pageBackground: "#eef1f6", contentWidth: "1180px" },
+    defaultProps: {
+      seoTitle: "Minha página | Adailson Studio",
+      seoDescription: "Conheça nossos serviços e entre em contato.",
+      pageSlug: "pagina-inicial",
+      pageBackground: "#eef1f6",
+      contentWidth: "1180px"
+    },
     render: ({ children, pageBackground, contentWidth }: any) => (
-      <main style={{ minHeight: "100vh", background: pageBackground, padding: "36px 22px 72px" }}>
+      <main style={{ minHeight: "100vh", background: pageBackground, padding: "28px 22px 72px" }}>
         <div style={{ width: "100%", maxWidth: contentWidth, margin: "0 auto" }}>{children}</div>
       </main>
     )
   },
   components: {
+    SiteHeader: {
+      label: "Cabeçalho do site",
+      fields: {
+        brand: { type: "text", label: "Nome da marca" },
+        links: { type: "textarea", label: "Links · um por linha: Nome|#destino" },
+        ctaText: { type: "text", label: "Texto do botão" },
+        ctaUrl: { type: "text", label: "Link do botão" },
+        background: { type: "text", label: "Fundo" },
+        color: { type: "text", label: "Cor dos textos" }
+      },
+      defaultProps: {
+        brand: "MINHA MARCA",
+        links: "Início|#inicio\nServiços|#servicos\nSobre|#sobre\nContato|#contato",
+        ctaText: "Fale conosco",
+        ctaUrl: "#contato",
+        background: "#111827",
+        color: "#ffffff"
+      },
+      render: ({ brand, links, ctaText, ctaUrl, background, color }: any) => (
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 18, padding: "18px 24px", background, color, borderRadius: 12 }}>
+          <strong style={{ fontFamily: "Manrope, Arial, sans-serif", fontSize: 18, letterSpacing: "-.03em" }}>{brand}</strong>
+          <nav style={{ display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 18 }}>
+            {String(links || "").split("\n").filter(Boolean).map((line: string, index: number) => {
+              const parts = line.split("|");
+              return <a key={index} href={parts[1] || "#"} onClick={(event) => event.preventDefault()} style={{ color, textDecoration: "none", fontSize: 13, opacity: .9 }}>{parts[0]}</a>;
+            })}
+          </nav>
+          {ctaText ? <a href={ctaUrl || "#"} onClick={(event) => event.preventDefault()} style={{ background: "#b9f36b", color: "#17220b", padding: "10px 15px", borderRadius: 9, textDecoration: "none", fontSize: 12, fontWeight: 800 }}>{ctaText}</a> : null}
+        </header>
+      )
+    },
     Section: {
       label: "Seção",
       fields: {
@@ -51,7 +97,7 @@ const config: any = {
           { type: "Eyebrow", props: { text: "SEU PRÓXIMO PROJETO" } },
           { type: "Heading", props: { text: "Seu site começa com uma boa ideia.", size: 42, color: "#ffffff", alignment: "center" } },
           { type: "Paragraph", props: { text: "Monte páginas modernas com liberdade para personalizar cada detalhe.", size: 17, color: "#d9e3f2", alignment: "center" } },
-          { type: "ButtonBlock", props: { label: "Começar agora", url: "https://example.com", background: "#b9f36b", color: "#17220b", radius: 12, alignment: "center" } }
+          { type: "ButtonBlock", props: { label: "Começar agora", url: "#contato", background: "#b9f36b", color: "#17220b", radius: 12, alignment: "center" } }
         ]
       },
       render: ({ content: Content, background, padding, radius, minHeight }: any) => (
@@ -67,11 +113,12 @@ const config: any = {
         right: { type: "slot" },
         gap: { type: "number", label: "Espaço entre colunas" },
         background: { type: "text", label: "Fundo" },
-        padding: { type: "number", label: "Espaçamento interno" }
+        padding: { type: "number", label: "Espaçamento interno" },
+        radius: { type: "number", label: "Arredondamento" }
       },
-      defaultProps: { gap: 28, background: "#ffffff", padding: 28 },
-      render: ({ left: Left, right: Right, gap, background, padding }: any) => (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap, background, padding, borderRadius: 16, alignItems: "center" }}>
+      defaultProps: { gap: 28, background: "#ffffff", padding: 28, radius: 16 },
+      render: ({ left: Left, right: Right, gap, background, padding, radius }: any) => (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap, background, padding, borderRadius: radius, alignItems: "center" }}>
           <Left /><Right />
         </div>
       )
@@ -124,7 +171,7 @@ const config: any = {
         radius: { type: "number", label: "Arredondamento" },
         alignment: { type: "select", label: "Alinhamento", options: [{ label: "Esquerda", value: "flex-start" }, { label: "Centro", value: "center" }, { label: "Direita", value: "flex-end" }] }
       },
-      defaultProps: { label: "Saiba mais", url: "https://example.com", background: "#b9f36b", color: "#17220b", radius: 10, alignment: "center" },
+      defaultProps: { label: "Saiba mais", url: "#", background: "#b9f36b", color: "#17220b", radius: 10, alignment: "center" },
       render: ({ label, url, background, color, radius, alignment }: any) => (
         <div style={{ display: "flex", justifyContent: alignment }}>
           <a href={url || "#"} onClick={(event) => event.preventDefault()} style={{ display: "inline-block", background, color, borderRadius: radius, padding: "13px 24px", textDecoration: "none", fontSize: 14, fontWeight: 800 }}>{label}</a>
@@ -144,6 +191,158 @@ const config: any = {
         <img src={src} alt={alt} style={{ display: "block", width, maxWidth: "100%", height: "auto", borderRadius: radius, margin: "0 auto" }} />
       )
     },
+    InfoCard: {
+      label: "Card informativo",
+      fields: {
+        title: { type: "text", label: "Título" },
+        description: { type: "textarea", label: "Descrição" },
+        eyebrow: { type: "text", label: "Etiqueta pequena" },
+        background: { type: "text", label: "Fundo" },
+        color: { type: "text", label: "Cor do texto" },
+        accent: { type: "text", label: "Cor de destaque" },
+        padding: { type: "number", label: "Espaçamento interno" },
+        radius: { type: "number", label: "Arredondamento" }
+      },
+      defaultProps: { title: "Título do benefício", description: "Explique aqui uma vantagem, serviço ou diferencial da sua empresa.", eyebrow: "DIFERENCIAL", background: "#ffffff", color: "#172235", accent: "#78b936", padding: 24, radius: 16 },
+      render: ({ title, description, eyebrow, background, color, accent, padding, radius }: any) => (
+        <article style={{ background, color, padding, borderRadius: radius, border: "1px solid rgba(30,45,70,.10)", height: "100%" }}>
+          {eyebrow ? <div style={{ color: accent, fontSize: 10, fontWeight: 900, letterSpacing: ".13em", marginBottom: 10 }}>{eyebrow}</div> : null}
+          <h3 style={{ fontFamily: "Manrope, Arial, sans-serif", fontSize: 20, margin: "0 0 10px" }}>{title}</h3>
+          <p style={{ color, opacity: .78, fontSize: 14, lineHeight: 1.7, margin: 0 }}>{description}</p>
+        </article>
+      )
+    },
+    CalloutBanner: {
+      label: "Banner de chamada",
+      fields: {
+        title: { type: "text", label: "Título" },
+        description: { type: "textarea", label: "Descrição" },
+        buttonText: { type: "text", label: "Texto do botão" },
+        buttonUrl: { type: "text", label: "Link do botão" },
+        background: { type: "text", label: "Fundo" },
+        color: { type: "text", label: "Cor do texto" }
+      },
+      defaultProps: { title: "Vamos tirar seu projeto do papel?", description: "Entre em contato e descubra como podemos ajudar.", buttonText: "Entrar em contato", buttonUrl: "#contato", background: "linear-gradient(120deg, #17243a, #314e70)", color: "#ffffff" },
+      render: ({ title, description, buttonText, buttonUrl, background, color }: any) => (
+        <section style={{ background, color, padding: "34px 30px", borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 22 }}>
+          <div style={{ flex: "1 1 260px" }}><h2 style={{ fontFamily: "Manrope, Arial, sans-serif", fontSize: 26, lineHeight: 1.2, margin: "0 0 9px" }}>{title}</h2><p style={{ opacity: .8, margin: 0, lineHeight: 1.6 }}>{description}</p></div>
+          {buttonText ? <a href={buttonUrl || "#"} onClick={(event) => event.preventDefault()} style={{ background: "#b9f36b", color: "#17220b", borderRadius: 10, padding: "13px 19px", textDecoration: "none", fontWeight: 900, fontSize: 13, whiteSpace: "nowrap" }}>{buttonText}</a> : null}
+        </section>
+      )
+    },
+    Divider: {
+      label: "Linha divisória",
+      fields: {
+        color: { type: "text", label: "Cor da linha" },
+        thickness: { type: "number", label: "Espessura" },
+        width: { type: "select", label: "Largura", options: [{ label: "Curta · 40%", value: "40%" }, { label: "Média · 70%", value: "70%" }, { label: "Completa", value: "100%" }] },
+        spacing: { type: "number", label: "Espaço vertical" }
+      },
+      defaultProps: { color: "#dbe1e9", thickness: 1, width: "100%", spacing: 18 },
+      render: ({ color, thickness, width, spacing }: any) => (
+        <div style={{ padding: spacing + "px 0", display: "flex", justifyContent: "center" }}><div style={{ width, height: thickness, background: color, borderRadius: 20 }} /></div>
+      )
+    },
+    BulletList: {
+      label: "Lista de tópicos",
+      fields: {
+        items: { type: "textarea", label: "Itens · um por linha" },
+        color: { type: "text", label: "Cor do texto" },
+        bulletColor: { type: "text", label: "Cor dos marcadores" },
+        size: { type: "number", label: "Tamanho da fonte" }
+      },
+      defaultProps: { items: "Atendimento personalizado\nEquipe especializada\nAgendamento fácil", color: "#354154", bulletColor: "#78b936", size: 15 },
+      render: ({ items, color, bulletColor, size }: any) => (
+        <ul style={{ margin: 0, paddingLeft: 22, color, fontSize: size, lineHeight: 1.9, listStyleType: "disc" }}>
+          {String(items || "").split("\n").filter(Boolean).map((item: string, index: number) => <li key={index} style={{ paddingLeft: 5, marker: { color: bulletColor } as any }}>{item}</li>)}
+        </ul>
+      )
+    },
+    QuoteBlock: {
+      label: "Depoimento",
+      fields: {
+        quote: { type: "textarea", label: "Depoimento" },
+        author: { type: "text", label: "Nome" },
+        role: { type: "text", label: "Identificação" },
+        background: { type: "text", label: "Fundo" },
+        color: { type: "text", label: "Cor do texto" },
+        accent: { type: "text", label: "Cor de destaque" }
+      },
+      defaultProps: { quote: "Excelente atendimento! Uma experiência muito positiva do início ao fim.", author: "Nome do cliente", role: "Cliente", background: "#ffffff", color: "#263247", accent: "#78b936" },
+      render: ({ quote, author, role, background, color, accent }: any) => (
+        <blockquote style={{ margin: 0, background, color, padding: 26, borderRadius: 16, borderLeft: "4px solid " + accent }}>
+          <div style={{ color: accent, fontSize: 28, lineHeight: 1, fontWeight: 900 }}>“</div>
+          <p style={{ fontSize: 17, lineHeight: 1.7, margin: "8px 0 18px" }}>{quote}</p>
+          <strong style={{ display: "block", fontSize: 13 }}>{author}</strong><span style={{ opacity: .65, fontSize: 11 }}>{role}</span>
+        </blockquote>
+      )
+    },
+    FaqItem: {
+      label: "Pergunta frequente",
+      fields: {
+        question: { type: "text", label: "Pergunta" },
+        answer: { type: "textarea", label: "Resposta" },
+        background: { type: "text", label: "Fundo" },
+        color: { type: "text", label: "Cor do texto" },
+        accent: { type: "text", label: "Cor de destaque" }
+      },
+      defaultProps: { question: "Como posso agendar?", answer: "Entre em contato pelo botão desta página para receber as orientações.", background: "#ffffff", color: "#263247", accent: "#78b936" },
+      render: ({ question, answer, background, color, accent }: any) => (
+        <details style={{ background, color, border: "1px solid #e0e5ec", borderRadius: 12, padding: "16px 18px", marginBottom: 10 }}>
+          <summary style={{ cursor: "pointer", fontWeight: 800, listStyle: "none" }}><span style={{ color: accent, marginRight: 10 }}>＋</span>{question}</summary>
+          <p style={{ margin: "12px 0 0 26px", lineHeight: 1.7, opacity: .8 }}>{answer}</p>
+        </details>
+      )
+    },
+    VideoEmbed: {
+      label: "Vídeo incorporado",
+      fields: {
+        url: { type: "text", label: "Link do YouTube ou Vimeo" },
+        title: { type: "text", label: "Descrição do vídeo" },
+        radius: { type: "number", label: "Arredondamento" }
+      },
+      defaultProps: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Vídeo de apresentação", radius: 14 },
+      render: ({ url, title, radius }: any) => {
+        const embedUrl = getVideoEmbedUrl(url);
+        return embedUrl
+          ? <div style={{ width: "100%", aspectRatio: "16 / 9", overflow: "hidden", borderRadius: radius, background: "#111827" }}><iframe src={embedUrl} title={title || "Vídeo incorporado"} style={{ width: "100%", height: "100%", border: 0 }} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div>
+          : <div style={{ padding: 24, textAlign: "center", border: "1px dashed #9aa6b8", borderRadius: radius, color: "#596579" }}>Insira um link válido do YouTube ou Vimeo nas propriedades do vídeo.</div>;
+      }
+    },
+    ImageGallery: {
+      label: "Galeria de imagens",
+      fields: {
+        urls: { type: "textarea", label: "URLs das imagens · uma por linha" },
+        columns: { type: "select", label: "Colunas", options: [{ label: "Duas", value: "2" }, { label: "Três", value: "3" }, { label: "Quatro", value: "4" }] },
+        radius: { type: "number", label: "Arredondamento" },
+        gap: { type: "number", label: "Espaço entre imagens" }
+      },
+      defaultProps: { urls: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900\nhttps://images.unsplash.com/photo-1497366216548-37526070297c?w=900\nhttps://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900", columns: "3", radius: 12, gap: 12 },
+      render: ({ urls, columns, radius, gap }: any) => (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(" + (columns || 3) + ", minmax(0, 1fr))", gap }}>
+          {String(urls || "").split("\n").map((url: string, index: number) => url.trim() ? <img key={index} src={url.trim()} alt={"Imagem da galeria " + (index + 1)} loading="lazy" style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: radius }} /> : null)}
+        </div>
+      )
+    },
+    SiteFooter: {
+      label: "Rodapé do site",
+      fields: {
+        brand: { type: "text", label: "Nome da marca" },
+        description: { type: "textarea", label: "Descrição" },
+        copyright: { type: "text", label: "Texto de direitos autorais" },
+        background: { type: "text", label: "Fundo" },
+        color: { type: "text", label: "Cor do texto" }
+      },
+      defaultProps: { brand: "MINHA MARCA", description: "Conectando pessoas e ideias com experiências melhores.", copyright: "© 2026 Minha Marca. Todos os direitos reservados.", background: "#101827", color: "#e7edf6" },
+      render: ({ brand, description, copyright, background, color }: any) => (
+        <footer style={{ background, color, padding: "34px 26px", borderRadius: 14 }}>
+          <strong style={{ fontFamily: "Manrope, Arial, sans-serif", fontSize: 18 }}>{brand}</strong>
+          <p style={{ maxWidth: 520, opacity: .72, lineHeight: 1.7, fontSize: 13 }}>{description}</p>
+          <div style={{ height: 1, background: "currentColor", opacity: .18, margin: "24px 0 15px" }} />
+          <small style={{ opacity: .65 }}>{copyright}</small>
+        </footer>
+      )
+    },
     Spacer: {
       label: "Espaçamento",
       fields: { height: { type: "number", label: "Altura em pixels" } },
@@ -153,8 +352,34 @@ const config: any = {
   }
 };
 
-const starterData = {
+function getVideoEmbedUrl(value: string) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") {
+      const id = url.pathname.split("/").filter(Boolean)[0];
+      return id ? "https://www.youtube-nocookie.com/embed/" + id : "";
+    }
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      const id = url.searchParams.get("v") || url.pathname.split("/").filter(Boolean).pop();
+      return id ? "https://www.youtube-nocookie.com/embed/" + id : "";
+    }
+    if (host === "vimeo.com") {
+      const id = url.pathname.split("/").filter(Boolean).pop();
+      return id && /^\d+$/.test(id) ? "https://player.vimeo.com/video/" + id : "";
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+const starterData: any = {
   content: [
+    {
+      type: "SiteHeader",
+      props: { id: "site-header", brand: "ADAILSON STUDIO", links: "Início|#inicio\nServiços|#servicos\nContato|#contato", ctaText: "Fale conosco", ctaUrl: "#contato", background: "#111827", color: "#ffffff" }
+    },
     {
       type: "Section",
       props: {
@@ -167,26 +392,67 @@ const starterData = {
           { type: "Eyebrow", props: { text: "SEU PRÓXIMO PROJETO", color: "#b9f36b", alignment: "center" } },
           { type: "Heading", props: { text: "Seu site começa com uma boa ideia.", size: 42, color: "#ffffff", alignment: "center" } },
           { type: "Paragraph", props: { text: "Monte páginas modernas com liberdade para personalizar cada detalhe.", size: 17, color: "#d9e3f2", alignment: "center" } },
-          { type: "ButtonBlock", props: { label: "Começar agora", url: "https://example.com", background: "#b9f36b", color: "#17220b", radius: 12, alignment: "center" } }
+          { type: "ButtonBlock", props: { label: "Começar agora", url: "#contato", background: "#b9f36b", color: "#17220b", radius: 12, alignment: "center" } }
         ]
       }
     },
     {
-      type: "Section",
+      type: "Columns",
       props: {
-        id: "content-section",
-        background: "#ffffff",
-        padding: 42,
-        radius: 18,
-        minHeight: 180,
-        content: [
-          { type: "Heading", props: { text: "Edite cada detalhe", size: 30, color: "#172235", alignment: "left" } },
-          { type: "Paragraph", props: { text: "Selecione os blocos no canvas, arraste para reorganizar e use o painel de propriedades para personalizar sua página.", size: 16, color: "#5c6678", alignment: "left" } }
-        ]
+        id: "feature-columns", gap: 18, background: "transparent", padding: 4, radius: 0,
+        left: [{ type: "InfoCard", props: { title: "Liberdade visual", description: "Organize a página do seu jeito, sem precisar editar cada linha de código.", eyebrow: "DESIGN", background: "#ffffff", color: "#172235", accent: "#78b936", padding: 24, radius: 16 } }],
+        right: [{ type: "InfoCard", props: { title: "Mais possibilidades", description: "Use blocos prontos para montar páginas completas e responsivas.", eyebrow: "CRIAÇÃO", background: "#ffffff", color: "#172235", accent: "#78b936", padding: 24, radius: 16 } }]
       }
+    },
+    {
+      type: "CalloutBanner",
+      props: { id: "cta-banner", title: "Vamos criar algo incrível?", description: "Personalize este banner e convide seus visitantes para a próxima etapa.", buttonText: "Começar", buttonUrl: "#contato", background: "linear-gradient(120deg, #17243a, #314e70)", color: "#ffffff" }
+    },
+    {
+      type: "SiteFooter",
+      props: { id: "site-footer", brand: "ADAILSON STUDIO", description: "Uma base criativa para construir experiências digitais.", copyright: "© 2026 Adailson Studio. Todos os direitos reservados.", background: "#101827", color: "#e7edf6" }
     }
   ],
-  root: { props: { pageBackground: "#eef1f6", contentWidth: "1180px" } }
+  root: { props: { seoTitle: "Minha página | Adailson Studio", seoDescription: "Conheça nossos serviços e entre em contato.", pageSlug: "pagina-inicial", pageBackground: "#eef1f6", contentWidth: "1180px" } }
+};
+
+const templates: Record<string, any> = {
+  landing: starterData,
+  barbearia: {
+    content: [
+      { type: "SiteHeader", props: { id: "barber-header", brand: "BARBEARIA IMPÉRIO", links: "Início|#inicio\nServiços|#servicos\nEquipe|#equipe\nContato|#contato", ctaText: "Agendar horário", ctaUrl: "#contato", background: "#151515", color: "#ffffff" } },
+      { type: "Section", props: { id: "barber-hero", background: "linear-gradient(135deg, #171717, #49351e)", padding: 68, radius: 20, minHeight: 360, content: [
+        { type: "Eyebrow", props: { text: "TRADIÇÃO E ESTILO", color: "#e7b65c", alignment: "center" } },
+        { type: "Heading", props: { text: "Seu estilo, nossa assinatura.", size: 44, color: "#ffffff", alignment: "center" } },
+        { type: "Paragraph", props: { text: "Cortes, barba e cuidado em um ambiente feito para você.", size: 17, color: "#e7dfd2", alignment: "center" } },
+        { type: "ButtonBlock", props: { label: "Agende seu horário", url: "#contato", background: "#d6a64f", color: "#21190e", radius: 8, alignment: "center" } }
+      ] } },
+      { type: "Heading", props: { text: "Nossos serviços", size: 32, color: "#202020", alignment: "center" } },
+      { type: "Columns", props: { id: "barber-services", gap: 18, background: "transparent", padding: 0, radius: 0,
+        left: [{ type: "InfoCard", props: { title: "Corte masculino", description: "Cortes clássicos e modernos com acabamento profissional.", eyebrow: "A PARTIR DE R$ 35", background: "#ffffff", color: "#202020", accent: "#b07b2e", padding: 24, radius: 12 } }],
+        right: [{ type: "InfoCard", props: { title: "Barba completa", description: "Modelagem, toalha quente e finalização para renovar seu visual.", eyebrow: "A PARTIR DE R$ 25", background: "#ffffff", color: "#202020", accent: "#b07b2e", padding: 24, radius: 12 } }]
+      } },
+      { type: "QuoteBlock", props: { quote: "Ambiente excelente, atendimento de primeira e resultado impecável.", author: "Cliente satisfeito", role: "Avaliação de exemplo — substitua por um depoimento real", background: "#ffffff", color: "#202020", accent: "#b07b2e" } },
+      { type: "SiteFooter", props: { id: "barber-footer", brand: "BARBEARIA IMPÉRIO", description: "Seu estilo merece atenção aos detalhes.", copyright: "© 2026 Barbearia Império.", background: "#151515", color: "#f4eadb" } }
+    ],
+    root: { props: { seoTitle: "Barbearia Império | Cortes e barba", seoDescription: "Agende seu horário e conheça nossos serviços de barbearia.", pageSlug: "barbearia", pageBackground: "#f1eee8", contentWidth: "1180px" } }
+  },
+  portfolio: {
+    content: [
+      { type: "SiteHeader", props: { id: "portfolio-header", brand: "SEU NOME", links: "Início|#inicio\nProjetos|#projetos\nSobre|#sobre\nContato|#contato", ctaText: "Vamos conversar", ctaUrl: "#contato", background: "#111827", color: "#ffffff" } },
+      { type: "Section", props: { id: "portfolio-hero", background: "linear-gradient(135deg, #14233b, #354e70)", padding: 70, radius: 22, minHeight: 340, content: [
+        { type: "Eyebrow", props: { text: "PORTFÓLIO CRIATIVO", color: "#b9f36b", alignment: "left" } },
+        { type: "Heading", props: { text: "Ideias que viram experiências.", size: 46, color: "#ffffff", alignment: "left" } },
+        { type: "Paragraph", props: { text: "Apresente seu trabalho, conte sua história e mostre o que você pode criar.", size: 17, color: "#d9e3f2", alignment: "left" } },
+        { type: "ButtonBlock", props: { label: "Ver projetos", url: "#projetos", background: "#b9f36b", color: "#17220b", radius: 10, alignment: "flex-start" } }
+      ] } },
+      { type: "Heading", props: { text: "Projetos em destaque", size: 30, color: "#172235", alignment: "left" } },
+      { type: "ImageGallery", props: { id: "portfolio-gallery", urls: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900\nhttps://images.unsplash.com/photo-1497366216548-37526070297c?w=900\nhttps://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900", columns: "3", radius: 14, gap: 14 } },
+      { type: "CalloutBanner", props: { title: "Tem um projeto em mente?", description: "Vamos conversar sobre como transformar sua ideia em realidade.", buttonText: "Entrar em contato", buttonUrl: "#contato", background: "#ffffff", color: "#172235" } },
+      { type: "SiteFooter", props: { id: "portfolio-footer", brand: "SEU NOME", description: "Design, conteúdo e experiências digitais.", copyright: "© 2026 Seu Nome. Todos os direitos reservados.", background: "#101827", color: "#e7edf6" } }
+    ],
+    root: { props: { seoTitle: "Portfólio | Seu Nome", seoDescription: "Conheça meus projetos e trabalhos criativos.", pageSlug: "portfolio", pageBackground: "#eef1f6", contentWidth: "1180px" } }
+  }
 };
 
 function readInitialData() {
@@ -199,17 +465,57 @@ function readInitialData() {
 }
 
 export default function PuckEditor({ onBack }: { onBack: () => void }) {
-  const [data] = useState(readInitialData);
+  const [data, setData] = useState<any>(readInitialData);
   const [saveLabel, setSaveLabel] = useState("Alterações salvas neste navegador");
+  const [templateChoice, setTemplateChoice] = useState("");
 
-  const saveDraft = (nextData: unknown) => {
+  const saveDraft = (nextData: any) => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
-    setSaveLabel("Rascunho atualizado");
+    setSaveLabel("Rascunho salvo automaticamente");
   };
 
-  const publishLocally = (nextData: unknown) => {
+  const publishLocally = (nextData: any) => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
+    setData(nextData);
     setSaveLabel("Página salva localmente");
+  };
+
+  const applyTemplate = (key: string) => {
+    if (!key || !templates[key]) return;
+    const nextData = JSON.parse(JSON.stringify(templates[key]));
+    setData(nextData);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
+    setTemplateChoice("");
+    setSaveLabel("Modelo aplicado e salvo");
+  };
+
+  const exportProject = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "adailson-studio-projeto.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setSaveLabel("Backup JSON exportado");
+  };
+
+  const importProject = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || !Array.isArray(parsed.content) || !parsed.root || typeof parsed.root !== "object") {
+        throw new Error("Formato de projeto inválido");
+      }
+      setData(parsed);
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+      setSaveLabel("Projeto importado com sucesso");
+    } catch {
+      setSaveLabel("Não foi possível importar: arquivo inválido");
+    } finally {
+      event.target.value = "";
+    }
   };
 
   return (
@@ -217,6 +523,16 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
       <header className="puck-app-bar">
         <button className="puck-back-button" onClick={onBack}><ArrowLeft size={18}/> Projetos</button>
         <div className="puck-app-brand"><span className="puck-brand-icon"><LayoutTemplate size={17}/></span><strong>adailson<span>studio</span></strong><small>EDITOR VISUAL</small></div>
+        <div className="puck-toolbar-actions">
+          <select aria-label="Aplicar modelo pronto" value={templateChoice} onChange={event => applyTemplate(event.target.value)}>
+            <option value="">Modelos prontos</option>
+            <option value="landing">Landing page</option>
+            <option value="barbearia">Barbearia</option>
+            <option value="portfolio">Portfólio</option>
+          </select>
+          <label className="puck-file-button"><Upload size={14}/> Importar<input type="file" accept="application/json,.json" onChange={importProject}/></label>
+          <button className="puck-file-button" onClick={exportProject}><Download size={14}/> Exportar</button>
+        </div>
         <div className="puck-save-status"><span/> {saveLabel}</div>
       </header>
       <section className="puck-editor-stage">
@@ -275,7 +591,7 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
           ]}
         />
       </section>
-      <div className="puck-footnote">Este editor salva o documento neste navegador. A publicação e a sincronização com projetos GitHub serão conectadas em etapas futuras.</div>
+      <div className="puck-footnote">Edição e backup local ativos. Sincronização com GitHub e publicação de sites reais serão habilitadas em etapas futuras.</div>
     </main>
   );
 }
