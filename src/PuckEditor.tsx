@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Puck } from "@puckeditor/core";
 import {
   ArrowLeft, LayoutTemplate, Monitor, Smartphone, Tablet, Download, Upload,
-  FileJson, WandSparkles
 } from "lucide-react";
 
 const STORAGE_KEY = "adailson-studio-puck-page";
@@ -253,8 +252,8 @@ const config: any = {
       },
       defaultProps: { items: "Atendimento personalizado\nEquipe especializada\nAgendamento fácil", color: "#354154", bulletColor: "#78b936", size: 15 },
       render: ({ items, color, bulletColor, size }: any) => (
-        <ul style={{ margin: 0, paddingLeft: 22, color, fontSize: size, lineHeight: 1.9, listStyleType: "disc" }}>
-          {String(items || "").split("\n").filter(Boolean).map((item: string, index: number) => <li key={index} style={{ paddingLeft: 5, marker: { color: bulletColor } as any }}>{item}</li>)}
+        <ul data-bullet-list style={{ margin: 0, paddingLeft: 22, color, fontSize: size, lineHeight: 1.9, listStyleType: "disc", "--bullet-color": bulletColor } as any>
+          {String(items || "").split("\n").filter(Boolean).map((item: string, index: number) => <li key={index} style={{ paddingLeft: 5 }}>{item}</li>)}
         </ul>
       )
     },
@@ -466,15 +465,18 @@ function readInitialData() {
 
 export default function PuckEditor({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<any>(readInitialData);
+  const latestData = useRef<any>(data);
   const [saveLabel, setSaveLabel] = useState("Alterações salvas neste navegador");
   const [templateChoice, setTemplateChoice] = useState("");
 
   const saveDraft = (nextData: any) => {
+    latestData.current = nextData;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
     setSaveLabel("Rascunho salvo automaticamente");
   };
 
   const publishLocally = (nextData: any) => {
+    latestData.current = nextData;
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
     setData(nextData);
     setSaveLabel("Página salva localmente");
@@ -483,6 +485,7 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
   const applyTemplate = (key: string) => {
     if (!key || !templates[key]) return;
     const nextData = JSON.parse(JSON.stringify(templates[key]));
+    latestData.current = nextData;
     setData(nextData);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
     setTemplateChoice("");
@@ -490,7 +493,7 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
   };
 
   const exportProject = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(latestData.current, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -508,6 +511,7 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
       if (!parsed || !Array.isArray(parsed.content) || !parsed.root || typeof parsed.root !== "object") {
         throw new Error("Formato de projeto inválido");
       }
+      latestData.current = parsed;
       setData(parsed);
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
       setSaveLabel("Projeto importado com sucesso");
