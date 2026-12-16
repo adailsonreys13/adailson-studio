@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { DragEvent } from "react";
 import {
   ArrowLeft, ArrowRight, Smartphone, Monitor, Undo2, Redo2, Eye, EyeOff,
   Layers, Type, Image as ImageIcon, SquareMousePointer, Link2, Palette,
@@ -154,7 +155,7 @@ function CanvasElement({ element, selected, dragging, onSelect, onDragStart, onD
   const style = { color: element.color, background: element.background, fontSize: element.fontSize, textAlign: element.align as "left" | "center" | "right", borderRadius: element.radius };
   const dragProps = {
     draggable: true,
-    onDragStart: (e: React.DragEvent<HTMLElement>) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); },
+    onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); },
     onDragOver: (e: React.DragEvent<HTMLElement>) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; },
     onDrop: (e: React.DragEvent<HTMLElement>) => { e.preventDefault(); e.stopPropagation(); onDrop(); },
     onDragEnd: () => undefined
