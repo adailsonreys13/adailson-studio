@@ -222,6 +222,45 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
       <section className="puck-editor-stage">
         <Puck
           config={config}
+          dictionary={{
+            "header-publish": "Salvar",
+            "header-undo": "Desfazer",
+            "header-redo": "Refazer",
+            "header-toggle-leftsidebar": "Mostrar ou ocultar painel esquerdo",
+            "header-toggle-rightsidebar": "Mostrar ou ocultar painel direito",
+            "header-toggle-menubar": "Abrir menu",
+            "action-selectparent": "Selecionar elemento pai",
+            "action-drag": "Arrastar para reorganizar",
+            "action-duplicate": "Duplicar",
+            "action-delete": "Excluir",
+            "label-page": "Página",
+            "label-component": "Elemento",
+            "outline-empty": "Nenhum item",
+            "outline-header-title": "Camadas",
+            "outline-header-collapseall": "Recolher todas as camadas",
+            "outline-item-collapse": "Recolher",
+            "outline-item-expand": "Expandir",
+            "outline-item-duplicate": "Duplicar",
+            "outline-item-delete": "Excluir",
+            "drawer-category-collapse": "Recolher {title}",
+            "drawer-category-expand": "Expandir {title}",
+            "drawer-category-other": "Outros elementos",
+            "field-readonly": "Somente leitura",
+            "field-arrayitem-summary": "Item #{index}",
+            "field-arrayitem-duplicate": "Duplicar",
+            "field-arrayitem-delete": "Excluir",
+            "viewport-zoom-in": "Aumentar zoom",
+            "viewport-zoom-out": "Diminuir zoom",
+            "viewport-zoom-auto": "{zoom}% (automático)",
+            "viewport-toggle-menu": "Alternar menu de visualização",
+            "viewport-switch": "Mudar para visualização {label}",
+            "viewport-switch-default": "Mudar visualização",
+            "plugin-blocks": "Elementos",
+            "plugin-outline": "Camadas",
+            "plugin-fields": "Propriedades",
+            "plugin-components": "Componentes",
+            "loader-loading": "Carregando"
+          }}
           data={data}
           onChange={saveDraft}
           onPublish={publishLocally}
