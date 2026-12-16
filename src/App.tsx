@@ -45,6 +45,7 @@ function App() {
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const current = doc.elements.find(e => e.id === selected) ?? doc.elements[0];
   const visibleElements = useMemo(() => doc.elements.filter(e => e.visible), [doc.elements]);
@@ -78,6 +79,20 @@ function App() {
     setHistory(h => [...h.slice(-39), doc]); setDoc(d => ({ ...d, elements: items }));
   };
   const notify = (message: string) => setToast(message);
+  const reorderElement = (sourceId: string, targetId: string) => {
+    if (!sourceId || sourceId === targetId) return;
+    const from = doc.elements.findIndex(e => e.id === sourceId);
+    const to = doc.elements.findIndex(e => e.id === targetId);
+    if (from < 0 || to < 0) return;
+    const items = [...doc.elements];
+    const [moving] = items.splice(from, 1);
+    items.splice(to, 0, moving);
+    setHistory(h => [...h.slice(-39), doc]);
+    setFuture([]);
+    setDoc(d => ({ ...d, elements: items }));
+    setSelected(sourceId);
+    setDraggingId(null);
+  };
 
   if (screen === "home") return <main className="app-shell home-shell">
     <header className="topbar">
@@ -127,20 +142,28 @@ function App() {
         <div className="add-panel"><div className="panel-title-row"><span>ADICIONAR ELEMENTO</span></div><div className="add-grid"><button onClick={() => addElement("heading")}><Type size={18}/><span>Título</span></button><button onClick={() => addElement("paragraph")}><AlignLeft size={18}/><span>Texto</span></button><button onClick={() => addElement("image")}><ImageIcon size={18}/><span>Imagem</span></button><button onClick={() => addElement("button")}><SquareMousePointer size={18}/><span>Botão</span></button><button onClick={() => addElement("section")}><Layers size={18}/><span>Seção</span></button></div></div>
       </aside>
       <section className="canvas-area"><div className="canvas-toolbar"><div><span className="canvas-dot"/><span>PRÉ-VISUALIZAÇÃO</span></div><span>{device === "desktop" ? "1440 px · Desktop" : "390 px · Mobile"}</span></div><div className="canvas-viewport"><div className={`site-canvas ${device}`} style={{ background: doc.background }}><div className="canvas-nav"><strong>MINHA MARCA<span>.</span></strong><div><i/><i/><i/></div></div><div className="canvas-content">
-          {visibleElements.filter(e => e.kind === "section").map(e => <div key={e.id} className={`design-section ${selected === e.id ? "is-selected" : ""}`} style={{ background: e.background, borderRadius: e.radius, color: e.color, textAlign: e.align }} onClick={() => setSelected(e.id)}>{visibleElements.filter(c => c.kind !== "section").map(child => <CanvasElement key={child.id} element={child} selected={selected === child.id} onSelect={() => setSelected(child.id)}/>)}</div>)}
-          {visibleElements.filter(e => e.kind !== "section" && !visibleElements.some(s => s.kind === "section")).map(e => <CanvasElement key={e.id} element={e} selected={selected === e.id} onSelect={() => setSelected(e.id)}/>)}
-        </div><div className="canvas-footer">Feito com liberdade criativa · Adailson Studio</div></div></div><div className="canvas-hint"><span><i/> Clique em um elemento para selecionar</span><span>As alterações são salvas neste navegador</span></div></section>
+          {visibleElements.filter(e => e.kind === "section").map(e => <div key={e.id} className={`design-section ${selected === e.id ? "is-selected" : ""}`} style={{ background: e.background, borderRadius: e.radius, color: e.color, textAlign: e.align }} onClick={() => setSelected(e.id)}>{visibleElements.filter(c => c.kind !== "section").map(child => <CanvasElement key={child.id} element={child} selected={selected === child.id} dragging={draggingId === child.id} onSelect={() => setSelected(child.id)} onDragStart={() => setDraggingId(child.id)} onDrop={() => draggingId && reorderElement(draggingId, child.id)}/>)}</div>)}
+          {visibleElements.filter(e => e.kind !== "section" && !visibleElements.some(s => s.kind === "section")).map(e => <CanvasElement key={e.id} element={e} selected={selected === e.id} dragging={draggingId === e.id} onSelect={() => setSelected(e.id)} onDragStart={() => setDraggingId(e.id)} onDrop={() => draggingId && reorderElement(draggingId, e.id)}/>)}
+        </div><div className="canvas-footer">Feito com liberdade criativa · Adailson Studio</div></div></div><div className="canvas-hint"><span><i/> Clique para selecionar · Arraste para reorganizar</span><span>As alterações são salvas neste navegador</span></div></section>
     </div>
     {toast && <div className="toast"><Check size={16}/>{toast}</div>}
   </main>;
 }
 
-function CanvasElement({ element, selected, onSelect }: { element: DesignElement; selected: boolean; onSelect: () => void }) {
+function CanvasElement({ element, selected, dragging, onSelect, onDragStart, onDrop }: { element: DesignElement; selected: boolean; dragging: boolean; onSelect: () => void; onDragStart: () => void; onDrop: () => void }) {
   const style = { color: element.color, background: element.background, fontSize: element.fontSize, textAlign: element.align as "left" | "center" | "right", borderRadius: element.radius };
-  if (element.kind === "image") return <div className={`canvas-element image-element ${selected ? "selected" : ""}`} onClick={e => { e.stopPropagation(); onSelect(); }}><img src={element.imageUrl} alt={element.name}/>{selected && <span className="selection-tag">IMAGEM</span>}</div>;
-  if (element.kind === "heading") return <h1 className={`canvas-element heading-element ${selected ? "selected" : ""}`} style={style} onClick={e => { e.stopPropagation(); onSelect(); }}>{element.text}{selected && <span className="selection-tag">TÍTULO</span>}</h1>;
-  if (element.kind === "paragraph") return <p className={`canvas-element paragraph-element ${selected ? "selected" : ""}`} style={style} onClick={e => { e.stopPropagation(); onSelect(); }}>{element.text}{selected && <span className="selection-tag">TEXTO</span>}</p>;
-  if (element.kind === "button") return <div className={`canvas-element button-wrap ${selected ? "selected" : ""}`} onClick={e => { e.stopPropagation(); onSelect(); }}><a href={element.href || "#"} onClick={e => e.preventDefault()} style={style}>{element.text}</a>{selected && <span className="selection-tag">BOTÃO</span>}</div>;
+  const dragProps = {
+    draggable: true,
+    onDragStart: (e: React.DragEvent<HTMLElement>) => { e.dataTransfer.effectAllowed = "move"; onDragStart(); },
+    onDragOver: (e: React.DragEvent<HTMLElement>) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; },
+    onDrop: (e: React.DragEvent<HTMLElement>) => { e.preventDefault(); e.stopPropagation(); onDrop(); },
+    onDragEnd: () => undefined
+  };
+  const dragClass = dragging ? " is-dragging" : "";
+  if (element.kind === "image") return <div className={`canvas-element image-element${dragClass} ${selected ? "selected" : ""}`} {...dragProps} onClick={e => { e.stopPropagation(); onSelect(); }}><img src={element.imageUrl} alt={element.name}/>{selected && <span className="selection-tag">IMAGEM</span>}</div>;
+  if (element.kind === "heading") return <h1 className={`canvas-element heading-element${dragClass} ${selected ? "selected" : ""}`} {...dragProps} style={style} onClick={e => { e.stopPropagation(); onSelect(); }}>{element.text}{selected && <span className="selection-tag">TÍTULO</span>}</h1>;
+  if (element.kind === "paragraph") return <p className={`canvas-element paragraph-element${dragClass} ${selected ? "selected" : ""}`} {...dragProps} style={style} onClick={e => { e.stopPropagation(); onSelect(); }}>{element.text}{selected && <span className="selection-tag">TEXTO</span>}</p>;
+  if (element.kind === "button") return <div className={`canvas-element button-wrap${dragClass} ${selected ? "selected" : ""}`} {...dragProps} onClick={e => { e.stopPropagation(); onSelect(); }}><a href={element.href || "#"} onClick={e => e.preventDefault()} style={style}>{element.text}</a>{selected && <span className="selection-tag">BOTÃO</span>}</div>;
   return null;
 }
 function toHex(color: string) { return /^#[0-9a-f]{6}$/i.test(color) ? color : "#ffffff"; }
