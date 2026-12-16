@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { DragEvent } from "react";
 import {
   ArrowLeft, ArrowRight, Smartphone, Monitor, Undo2, Redo2, Eye, EyeOff,
-  Layers, Type, Image as ImageIcon, SquareMousePointer, Link2, Palette,
-  Settings2, Plus, Search, FolderOpen, Globe, Code2, Save, ExternalLink,
+  Layers, Type, Image as ImageIcon, SquareMousePointer, Link2,
+  Settings2, Plus, Search, FolderOpen, Code2, Save,
   Trash2, ChevronDown, AlignLeft, AlignCenter, AlignRight, LayoutTemplate,
-  Sparkles, Check, Menu, X
+  Sparkles, Check, Menu
 } from "lucide-react";
 
 type ElementKind = "heading" | "paragraph" | "button" | "image" | "section";
