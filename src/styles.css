@@ -27,3 +27,30 @@
 .puck-app{--puck-color-interactive:#8fcf43;--puck-color-interactive-hover:#7fbd35;--puck-color-interactive-active:#6da82e;--puck-color-focus-ring:#a9e866;--puck-color-selection-border:#8fcf43;--puck-color-selection-bg:rgba(143,207,67,.16);--puck-slot-component-color-border-dragging:#8fcf43}
 .puck-footnote{flex-shrink:0;min-height:28px;padding:7px 14px;background:#10151f;color:#8390a4;text-align:center;font-size:9px;letter-spacing:.1px}
 @media(max-width:700px){.puck-app-bar{height:52px;padding:0 9px;grid-template-columns:auto 1fr;gap:8px}.puck-app-brand{justify-self:end}.puck-app-brand small{display:none}.puck-save-status{display:none}.puck-footnote{font-size:8px;padding:6px 8px}.puck-app{min-height:0}}
+
+
+/* Ferramentas adicionais do editor Puck */
+.puck-app-bar{display:flex;justify-content:space-between;gap:14px}
+.puck-app-brand{flex:0 0 auto}
+.puck-toolbar-actions{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0}
+.puck-toolbar-actions select,.puck-file-button{height:33px;border:1px solid #344056;border-radius:8px;background:#1a2230;color:#e6ebf3;padding:0 10px;font:600 10px 'DM Sans',sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.puck-toolbar-actions select{max-width:150px;outline:none}
+.puck-toolbar-actions select:focus,.puck-file-button:hover{border-color:#94c95b;color:#d9f5b4}
+.puck-file-button{cursor:pointer}
+.puck-file-button input{display:none}
+.puck-save-status{min-width:150px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul[data-bullet-list] li::marker{color:var(--bullet-color,#78b936)}
+@media(max-width:1050px){
+  .puck-app-bar{gap:8px;padding:0 10px}
+  .puck-app-brand small{display:none}
+  .puck-save-status{max-width:160px;font-size:9px}
+  .puck-toolbar-actions select{max-width:125px}
+}
+@media(max-width:760px){
+  .puck-app-bar{height:auto;min-height:54px;flex-wrap:wrap;padding:7px 9px}
+  .puck-back-button{padding:7px 9px;font-size:10px}
+  .puck-app-brand{order:0}
+  .puck-toolbar-actions{order:3;width:100%;justify-content:flex-end}
+  .puck-toolbar-actions select{flex:1;max-width:none}
+  .puck-save-status{display:none}
+}
