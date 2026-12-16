@@ -252,7 +252,7 @@ const config: any = {
       },
       defaultProps: { items: "Atendimento personalizado\nEquipe especializada\nAgendamento fácil", color: "#354154", bulletColor: "#78b936", size: 15 },
       render: ({ items, color, bulletColor, size }: any) => (
-        <ul data-bullet-list style={{ margin: 0, paddingLeft: 22, color, fontSize: size, lineHeight: 1.9, listStyleType: "disc", "--bullet-color": bulletColor } as any>
+        <ul data-bullet-list style={{ margin: 0, paddingLeft: 22, color, fontSize: size, lineHeight: 1.9, listStyleType: "disc", "--bullet-color": bulletColor } as any}>
           {String(items || "").split("\n").filter(Boolean).map((item: string, index: number) => <li key={index} style={{ paddingLeft: 5 }}>{item}</li>)}
         </ul>
       )
