@@ -52,7 +52,7 @@ function App() {
       </div>
       <div className="project-grid">
         {starterProjects.filter(project => project.name.toLowerCase().includes(query.toLowerCase())).map(project => (
-          <article className="project-card" key={project.name} onClick={openEditor} onKeyDown={e => { if (e.key === "Enter") openEditor(); }} role="button" tabIndex={0}>
+          <article className="project-card" key={project.name} onClick={() => project.name === "Meu primeiro projeto" ? openEditor() : setToast("A importação do GitHub será adicionada em uma próxima etapa.")} onKeyDown={e => { if (e.key === "Enter") project.name === "Meu primeiro projeto" ? openEditor() : setToast("A importação do GitHub será adicionada em uma próxima etapa."); }} role="button" tabIndex={0}>
             <div className={`project-preview ${project.color}`}>
               <div className="mini-browser"><div className="mini-browser-bar"><i/><i/><i/></div><div className="mini-hero"><span/><b/><b/><em/></div></div>
               <span className="project-open"><ArrowRight size={16}/></span>
