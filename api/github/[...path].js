@@ -773,7 +773,12 @@ async function route(req, res, action) {
     try {
       const session = await requireSession(req);
       const user = await userInfo(session.token);
-      return json(res, 200, { connected: true, user: { login: user.login, avatarUrl: user.avatar_url, htmlUrl: user.html_url } });
+      return json(res, 200, {
+        connected: true,
+        user: { login: user.login, avatarUrl: user.avatar_url, htmlUrl: user.html_url },
+        vercelConfigured: Boolean(process.env.VERCEL_TOKEN),
+        vercelTeamConfigured: Boolean(process.env.VERCEL_TEAM_ID),
+      });
     } catch (error) {
       if (error.status === 401) return json(res, 200, { connected: false });
       throw error;
