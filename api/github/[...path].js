@@ -340,7 +340,20 @@ async function route(req, res, action) {
   const method = req.method || "GET";
 
   if (action === "login" && method === "GET") {
-    if (!process.env.GITHUB_CLIENT_ID) throw new Error("Configure GITHUB_CLIENT_ID na Vercel.");
+    const canonical = appUrl();
+    const forwardedHost = req.headers["x-forwarded-host"] || req.headers.host;
+    const forwardedProto = req.headers["x-forwarded-proto"] || "https";
+    const requestOrigin = forwardedHost ? new URL(forwardedProto + "://" + forwardedHost).origin : canonical;
+    if (requestOrigin !== new URL(canonical).origin) {
+      res.statusCode = 302;
+      res.setHeader("Location", canonical + "/api/github/login");
+      return res.end();
+    }
+    if (!process.env.GITHUB_CLIENT_ID || !process.env.GITHUB_CLIENT_SECRET || !process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
+      res.statusCode = 302;
+      res.setHeader("Location", canonical + "/?github=error&reason=config");
+      return res.end();
+    }
     const state = randomBytes(24).toString("hex");
     const redirect = appUrl() + "/api/github/callback";
     const query = new URLSearchParams({
@@ -360,10 +373,16 @@ async function route(req, res, action) {
     const cookies = parseCookies(req.headers.cookie);
     const state = url.searchParams.get("state");
     const code = url.searchParams.get("code");
+    if (url.searchParams.get("error")) {
+      res.setHeader("Set-Cookie", cookie(STATE_COOKIE, "", 0));
+      res.statusCode = 302;
+      res.setHeader("Location", appUrl() + "/?github=error&reason=denied");
+      return res.end();
+    }
     if (!state || !code || state !== cookies[STATE_COOKIE]) {
       res.setHeader("Set-Cookie", cookie(STATE_COOKIE, "", 0));
       res.statusCode = 302;
-      res.setHeader("Location", appUrl() + "/?github=error");
+      res.setHeader("Location", appUrl() + "/?github=error&reason=state");
       return res.end();
     }
     const response = await fetch("https://github.com/login/oauth/access_token", {
@@ -378,9 +397,12 @@ async function route(req, res, action) {
     });
     const data = await response.json();
     if (!response.ok || !data.access_token) {
+      const allowedReasons = new Set(["incorrect_client_credentials", "bad_verification_code", "redirect_uri_mismatch", "application_suspended"]);
+      const reason = allowedReasons.has(data.error) ? data.error : "credentials";
+      console.warn("[Adailson Studio OAuth] GitHub token exchange failed:", reason, "HTTP", response.status);
       res.setHeader("Set-Cookie", cookie(STATE_COOKIE, "", 0));
       res.statusCode = 302;
-      res.setHeader("Location", appUrl() + "/?github=error");
+      res.setHeader("Location", appUrl() + "/?github=error&reason=" + encodeURIComponent(reason));
       return res.end();
     }
     const session = encryptSession({ token: data.access_token, createdAt: Date.now() });
