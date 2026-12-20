@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { Puck } from "@puckeditor/core";
+import { Puck, Render } from "@puckeditor/core";
+import { renderToStaticMarkup } from "react-dom/server";
+import { exportProjectJSON, parseProjectImport } from "./lib/project-store";
+import type { StudioProject } from "./lib/project-store";
 import {
-  ArrowLeft, LayoutTemplate, Monitor, Smartphone, Tablet, Download, Upload,
+  ArrowLeft, LayoutTemplate, Monitor, Smartphone, Tablet, Download, Upload, Eye, FileCode2, X, Save,
 } from "lucide-react";
-
-const STORAGE_KEY = "adailson-studio-puck-page";
 
 const config: any = {
   categories: {
@@ -454,69 +455,154 @@ const templates: Record<string, any> = {
   }
 };
 
-function readInitialData() {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored ? JSON.parse(stored) : starterData;
-  } catch {
-    return starterData;
-  }
+type PuckEditorProps = {
+  project: StudioProject;
+  onBack: () => void;
+  onSave: (project: StudioProject) => void;
+};
+
+function safeText(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
-export default function PuckEditor({ onBack }: { onBack: () => void }) {
-  const [data, setData] = useState<any>(readInitialData);
-  const latestData = useRef<any>(data);
-  const [saveLabel, setSaveLabel] = useState("Alterações salvas neste navegador");
+export default function PuckEditor({ project, onBack, onSave }: PuckEditorProps) {
+  const initialData = useRef<any>(JSON.parse(JSON.stringify(project.data || starterData)));
+  const latestData = useRef<any>(initialData.current);
+  const saveTimer = useRef<number | null>(null);
+  const [previewData, setPreviewData] = useState<any>(initialData.current);
+  const [projectTitle, setProjectTitle] = useState(project.name);
+  const [saveLabel, setSaveLabel] = useState("Todas as alterações salvas");
   const [templateChoice, setTemplateChoice] = useState("");
+  const [editorVersion, setEditorVersion] = useState(0);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewWidth, setPreviewWidth] = useState(1440);
+  const [importMessage, setImportMessage] = useState("");
+
+  useEffect(() => () => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+  }, []);
+
+  const persistNow = (nextData: any, message = "Salvo neste navegador") => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    latestData.current = nextData;
+    setPreviewData(nextData);
+    onSave({
+      ...project,
+      name: projectTitle.trim() || project.name,
+      data: nextData,
+      updatedAt: new Date().toISOString(),
+    });
+    setSaveLabel(message);
+  };
 
   const saveDraft = (nextData: any) => {
     latestData.current = nextData;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
-    setSaveLabel("Rascunho salvo automaticamente");
+    setPreviewData(nextData);
+    setSaveLabel("Salvando alterações…");
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      onSave({
+        ...project,
+        name: projectTitle.trim() || project.name,
+        data: latestData.current,
+        updatedAt: new Date().toISOString(),
+      });
+      setSaveLabel("Salvo automaticamente neste navegador");
+      saveTimer.current = null;
+    }, 650);
   };
 
-  const publishLocally = (nextData: any) => {
-    latestData.current = nextData;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
-    setData(nextData);
-    setSaveLabel("Página salva localmente");
+  const saveProjectName = () => {
+    const nextName = projectTitle.trim() || "Projeto sem nome";
+    setProjectTitle(nextName);
+    onSave({ ...project, name: nextName, data: latestData.current, updatedAt: new Date().toISOString() });
   };
 
   const applyTemplate = (key: string) => {
     if (!key || !templates[key]) return;
     const nextData = JSON.parse(JSON.stringify(templates[key]));
+    initialData.current = nextData;
     latestData.current = nextData;
-    setData(nextData);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
+    setPreviewData(nextData);
+    setEditorVersion((version) => version + 1);
     setTemplateChoice("");
-    setSaveLabel("Modelo aplicado e salvo");
+    persistNow(nextData, "Modelo aplicado e salvo");
   };
 
-  const exportProject = () => {
-    const blob = new Blob([JSON.stringify(latestData.current, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "adailson-studio-projeto.json";
-    anchor.click();
-    URL.revokeObjectURL(url);
+  const exportJSON = () => {
+    exportProjectJSON({
+      ...project,
+      name: projectTitle.trim() || project.name,
+      data: latestData.current,
+      updatedAt: new Date().toISOString(),
+    });
     setSaveLabel("Backup JSON exportado");
+  };
+
+  const exportHTML = () => {
+    try {
+      const markup = renderToStaticMarkup(<Render config={config} data={latestData.current} />);
+      const title = safeText(projectTitle.trim() || project.name);
+      const descriptionValue = String(latestData.current?.root?.props?.seoDescription || "Site criado com Adailson Studio.");
+      const description = safeText(descriptionValue);
+      const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="${description}" />
+  <title>${title}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px;font-family:'DM Sans',Arial,sans-serif}img,video,iframe{max-width:100%}img{height:auto}button,a{font:inherit}a{cursor:pointer}details>summary{cursor:pointer}
+    @media(max-width:700px){main{padding-left:16px!important;padding-right:16px!important}header,footer{max-width:100%}section{max-width:100%}}
+  </style>
+</head>
+<body>
+${markup}
+</body>
+</html>`;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${(projectTitle.trim() || project.name).toLowerCase().replace(/[^a-z0-9]+/g, "-") || "site"}-adailson-studio.html`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setSaveLabel("Página HTML exportada");
+    } catch (error) {
+      console.error("Falha ao exportar HTML.", error);
+      setSaveLabel("Não foi possível gerar o HTML");
+    }
   };
 
   const importProject = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!parsed || !Array.isArray(parsed.content) || !parsed.root || typeof parsed.root !== "object") {
-        throw new Error("Formato de projeto inválido");
-      }
-      latestData.current = parsed;
-      setData(parsed);
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-      setSaveLabel("Projeto importado com sucesso");
-    } catch {
-      setSaveLabel("Não foi possível importar: arquivo inválido");
+      const imported = parseProjectImport(JSON.parse(await file.text()));
+      const nextData = imported.data;
+      initialData.current = nextData;
+      latestData.current = nextData;
+      setPreviewData(nextData);
+      setProjectTitle(imported.name || projectTitle);
+      setEditorVersion((version) => version + 1);
+      onSave({
+        ...project,
+        name: imported.name || projectTitle,
+        data: nextData,
+        updatedAt: new Date().toISOString(),
+      });
+      setImportMessage("Backup importado com sucesso.");
+      setSaveLabel("Backup importado e salvo");
+    } catch (error) {
+      setImportMessage(error instanceof Error ? error.message : "Arquivo inválido.");
     } finally {
       event.target.value = "";
     }
@@ -526,21 +612,41 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
     <main className="puck-app">
       <header className="puck-app-bar">
         <button className="puck-back-button" onClick={onBack}><ArrowLeft size={18}/> Projetos</button>
+        <label className="puck-project-name">
+          <span>PROJETO</span>
+          <input
+            aria-label="Nome do projeto"
+            value={projectTitle}
+            maxLength={100}
+            onChange={(event) => setProjectTitle(event.target.value)}
+            onBlur={saveProjectName}
+            onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+          />
+        </label>
         <div className="puck-app-brand"><span className="puck-brand-icon"><LayoutTemplate size={17}/></span><strong>adailson<span>studio</span></strong><small>EDITOR VISUAL</small></div>
         <div className="puck-toolbar-actions">
-          <select aria-label="Aplicar modelo pronto" value={templateChoice} onChange={event => applyTemplate(event.target.value)}>
+          <select aria-label="Aplicar modelo pronto" value={templateChoice} onChange={(event) => applyTemplate(event.target.value)}>
             <option value="">Modelos prontos</option>
             <option value="landing">Landing page</option>
             <option value="barbearia">Barbearia</option>
             <option value="portfolio">Portfólio</option>
           </select>
+          <button className="puck-file-button" onClick={() => setPreviewOpen(true)}><Eye size={14}/> Prévia</button>
           <label className="puck-file-button"><Upload size={14}/> Importar<input type="file" accept="application/json,.json" onChange={importProject}/></label>
-          <button className="puck-file-button" onClick={exportProject}><Download size={14}/> Exportar</button>
+          <button className="puck-file-button" onClick={exportJSON}><Download size={14}/> Backup</button>
+          <button className="puck-file-button puck-export-html" onClick={exportHTML}><FileCode2 size={14}/> Exportar HTML</button>
         </div>
         <div className="puck-save-status"><span/> {saveLabel}</div>
       </header>
+      {importMessage && (
+        <div className="puck-import-message" role="status">
+          <span>{importMessage}</span>
+          <button onClick={() => setImportMessage("")} aria-label="Fechar aviso"><X size={14}/></button>
+        </div>
+      )}
       <section className="puck-editor-stage">
         <Puck
+          key={editorVersion}
           config={config}
           dictionary={{
             "header-publish": "Salvar",
@@ -581,11 +687,11 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
             "plugin-components": "Componentes",
             "loader-loading": "Carregando"
           }}
-          data={data}
+          data={initialData.current}
           onChange={saveDraft}
-          onPublish={publishLocally}
-          headerTitle="Página inicial"
-          headerPath="Meu primeiro projeto"
+          onPublish={(nextData: any) => persistNow(nextData, "Rascunho salvo neste navegador")}
+          headerTitle={projectTitle}
+          headerPath="Meu projeto"
           height="100%"
           viewports={[
             { width: 1440, height: "auto", label: "Desktop", icon: <Monitor size={16}/> },
@@ -595,7 +701,28 @@ export default function PuckEditor({ onBack }: { onBack: () => void }) {
           ]}
         />
       </section>
-      <div className="puck-footnote">Edição e backup local ativos. Sincronização com GitHub e publicação de sites reais serão habilitadas em etapas futuras.</div>
+      <div className="puck-footnote">Salvamento automático neste navegador. Exporte o HTML para obter uma página estática; isso não publica nem atualiza outro domínio.</div>
+
+      {previewOpen && (
+        <div className="puck-preview-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewOpen(false); }}>
+          <section className="puck-preview-window" role="dialog" aria-modal="true" aria-label="Pré-visualização da página">
+            <header className="puck-preview-header">
+              <div><strong>Pré-visualização</strong><span>{projectTitle}</span></div>
+              <div className="puck-preview-controls">
+                {[1440, 1024, 768, 390].map((width) => (
+                  <button key={width} className={previewWidth === width ? "active" : ""} onClick={() => setPreviewWidth(width)}>{width === 390 ? "Celular" : width === 768 ? "Tablet" : width === 1024 ? "Notebook" : "Desktop"}</button>
+                ))}
+                <button className="puck-preview-close" onClick={() => setPreviewOpen(false)} aria-label="Fechar pré-visualização"><X size={17}/></button>
+              </div>
+            </header>
+            <div className="puck-preview-canvas">
+              <div className="puck-preview-page" style={{ width: `min(${previewWidth}px, 100%)` }}>
+                <Render config={config} data={previewData} />
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
