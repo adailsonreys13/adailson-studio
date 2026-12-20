@@ -47,6 +47,9 @@ export type RemotePreview = {
   description?: string;
   commitSha?: string;
   deploymentId?: string;
+  vercelProjectId?: string;
+  vercelProjectName?: string;
+  vercelProjectUrl?: string;
   updatedAt?: number;
 };
 
