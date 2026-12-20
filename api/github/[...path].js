@@ -1,6 +1,7 @@
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 const API_ROOT = "https://api.github.com";
+const VERCEL_API_ROOT = "https://api.vercel.com";
 const COOKIE_NAME = "as_github_session";
 const STATE_COOKIE = "as_github_state";
 const SESSION_TTL = 60 * 60 * 24 * 30;
@@ -167,6 +168,155 @@ async function createCommit(token, owner, repo, branch, files, message) {
   return commit;
 }
 
+
+function vercelApiUrl(path) {
+  const url = new URL(VERCEL_API_ROOT + path);
+  if (process.env.VERCEL_TEAM_ID && !url.searchParams.has("teamId")) {
+    url.searchParams.set("teamId", process.env.VERCEL_TEAM_ID);
+  }
+  return url.toString();
+}
+
+async function vercelRequest(path, options = {}) {
+  const token = process.env.VERCEL_TOKEN;
+  if (!token) {
+    const error = new Error("Para criar prévias automaticamente, cadastre VERCEL_TOKEN nas variáveis de ambiente da Vercel do Adailson Studio. É uma configuração única.");
+    error.status = 503;
+    error.code = "vercel_token_missing";
+    throw error;
+  }
+  const response = await fetch(vercelApiUrl(path), {
+    method: options.method || "GET",
+    headers: {
+      Authorization: "Bearer " + token,
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const apiMessage = data.error?.message || data.message || "A API da Vercel recusou a solicitação.";
+    const code = data.error?.code || data.code || "vercel_api_error";
+    let message = apiMessage;
+    if (response.status === 401 || response.status === 403) {
+      message = "A Vercel recusou o VERCEL_TOKEN. Gere um Access Token com permissão para criar e consultar projetos e implantações, depois atualize a variável na Vercel.";
+    } else if (/git.*(not found|permission|access)|repository.*(not found|permission|access)/i.test(apiMessage)) {
+      message = "A Vercel ainda não tem acesso a este repositório GitHub. Em Vercel → Integrations/Git, autorize o GitHub e permita acesso ao repositório " + options.repoLabel + ".";
+    } else if (response.status === 409 || /already exists|already connected|repo_links_exceeded_limit/i.test(apiMessage + " " + code)) {
+      message = "Este repositório já está vinculado a outro projeto Vercel ou atingiu o limite de vínculos. O Studio tentou localizar um projeto existente, mas não conseguiu identificá-lo.";
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    error.code = code;
+    throw error;
+  }
+  return data;
+}
+
+function sameGitHubRepo(project, owner, repo) {
+  const link = project?.link || project?.gitRepository;
+  if (!link || String(link.type || "").toLowerCase() !== "github") return false;
+  const linkedRepo = String(link.repo || "");
+  const linkedOrg = String(link.org || link.owner || "");
+  return linkedRepo.toLowerCase() === (owner + "/" + repo).toLowerCase() ||
+    (linkedRepo.toLowerCase() === repo.toLowerCase() && linkedOrg.toLowerCase() === owner.toLowerCase());
+}
+
+async function ensureVercelProject(owner, repo, repoId) {
+  const list = await vercelRequest("/v9/projects?limit=100");
+  const projects = Array.isArray(list.projects) ? list.projects : [];
+  const linked = projects.find((project) => sameGitHubRepo(project, owner, repo));
+  if (linked) return linked;
+
+  const baseName = slug(repo);
+  const occupied = projects.find((project) => String(project.name || "").toLowerCase() === baseName.toLowerCase());
+  const projectName = occupied
+    ? (baseName + "-" + String(repoId).slice(-6)).slice(0, 100)
+    : baseName;
+
+  try {
+    const created = await vercelRequest("/v11/projects", {
+      method: "POST",
+      repoLabel: owner + "/" + repo,
+      body: {
+        name: projectName,
+        gitRepository: {
+          type: "github",
+          repo: owner + "/" + repo,
+        },
+      },
+    });
+    return created.project || created;
+  } catch (error) {
+    if (error.status === 409 || error.status === 400) {
+      const refreshed = await vercelRequest("/v9/projects?limit=100").catch(() => ({ projects: [] }));
+      const existing = (refreshed.projects || []).find((project) => sameGitHubRepo(project, owner, repo));
+      if (existing) return existing;
+    }
+    throw error;
+  }
+}
+
+async function createVercelPreviewDeployment(project, repository, branch, commitSha) {
+  if (!project?.id || !project?.name) {
+    const error = new Error("A Vercel não retornou o ID do projeto conectado ao repositório.");
+    error.status = 502;
+    throw error;
+  }
+  const created = await vercelRequest("/v13/deployments?forceNew=1", {
+    method: "POST",
+    body: {
+      name: project.name,
+      project: project.id,
+      gitSource: {
+        type: "github",
+        ref: branch,
+        repoId: String(repository.id),
+        sha: commitSha,
+      },
+    },
+  });
+  const deploymentId = created.id || created.uid;
+  const url = created.url ? (String(created.url).startsWith("http") ? created.url : "https://" + created.url) : undefined;
+  return {
+    ready: false,
+    state: String(created.readyState || created.state || "queued").toLowerCase(),
+    url,
+    deploymentId,
+    commitSha,
+    description: "A Vercel recebeu a implantação desta branch e está construindo a prévia.",
+  };
+}
+
+async function getVercelDeployment(deploymentId) {
+  const deployment = await vercelRequest("/v13/deployments/" + safeSegment(deploymentId));
+  const readyState = String(deployment.readyState || deployment.state || "").toUpperCase();
+  const rawUrl = deployment.url || deployment.inspectorUrl;
+  const url = rawUrl ? (String(rawUrl).startsWith("http") ? rawUrl : "https://" + rawUrl) : undefined;
+  if (readyState === "READY" && url) {
+    return {
+      ready: true,
+      state: "success",
+      url,
+      deploymentId: deployment.id || deployment.uid || deploymentId,
+      commitSha: deployment.meta?.githubCommitSha || deployment.gitSource?.sha,
+      updatedAt: deployment.ready || deployment.createdAt,
+    };
+  }
+  const failed = ["ERROR", "CANCELED"].includes(readyState);
+  return {
+    ready: false,
+    state: readyState ? readyState.toLowerCase() : "building",
+    url,
+    deploymentId: deployment.id || deployment.uid || deploymentId,
+    commitSha: deployment.meta?.githubCommitSha || deployment.gitSource?.sha,
+    description: failed
+      ? "A Vercel não conseguiu concluir o build. Abra o deployment para consultar os logs."
+      : "A Vercel está compilando o projeto. A prévia aparecerá assim que o build terminar.",
+  };
+}
+
 async function previewDeployment(token, owner, repo, branch, expectedSha = "") {
   const path = "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/deployments?ref=" + encodeURIComponent(branch) + "&environment=Preview&per_page=8";
   const deployments = await github(token, path);
@@ -318,6 +468,7 @@ async function importRepository(token, owner, repo) {
   const sourceFile = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(entryPoint.path) + "?ref=" + encodeURIComponent(repository.default_branch));
   const source = Buffer.from(sourceFile.content.replace(/\n/g, ""), "base64").toString("utf8");
   const assetDir = await chooseAssetDirectory(token, owner, repo, repository.default_branch, tree, entryPoint);
+  const vercelProject = await ensureVercelProject(owner, repo, repository.id);
   const branch = "adailson-studio/" + slug(repo) + "-" + randomBytes(3).toString("hex");
 
   await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/refs", {
@@ -353,11 +504,8 @@ async function importRepository(token, owner, repo) {
   }
 
   const commit = await createCommit(token, owner, repo, branch, files, "chore(adailson-studio): enable visual editing preview");
-  const preview = await previewDeployment(token, owner, repo, branch).catch(() => ({
-    ready: false,
-    state: "queued",
-    description: "Aguardando a Vercel criar a prévia desta branch.",
-  }));
+  const preview = await createVercelPreviewDeployment(vercelProject, repository, branch, commit.sha);
+
 
   return {
     owner,
@@ -369,6 +517,10 @@ async function importRepository(token, owner, repo) {
     indexPath: entryPoint.path,
     framework: entryPoint.framework,
     assetDir,
+    vercelProjectId: vercelProject.id,
+    vercelProjectName: vercelProject.name,
+    vercelProjectUrl: "https://vercel.com/" + (process.env.VERCEL_TEAM_SLUG || "dashboard") + "/" + vercelProject.name,
+    vercelDeploymentId: preview.deploymentId,
     commitSha: commit.sha,
     htmlUrl: repository.html_url,
     preview,
@@ -868,12 +1020,10 @@ async function scanRepository(token, owner, repo, branch) {
       { [path]: content },
       String(body.message || "chore(adailson-studio): edit " + path).slice(0, 120),
     );
-    const preview = await previewDeployment(session.token, owner, repo, branch, commit.sha).catch(() => ({
-      ready: false,
-      state: "building",
-      description: "Arquivo salvo no GitHub. Aguardando a nova prévia da Vercel.",
-    }));
-    return json(res, 200, { path, commitSha: commit.sha, preview });
+    const repository = await getRepo(session.token, owner, repo);
+    const project = await ensureVercelProject(owner, repo, repository.id);
+    const preview = await createVercelPreviewDeployment(project, repository, branch, commit.sha);
+    return json(res, 200, { path, commitSha: commit.sha, vercelProjectId: project.id, vercelProjectName: project.name, vercelDeploymentId: preview.deploymentId, preview });
   }
 
   if (action === "preview" && method === "GET") {
@@ -883,6 +1033,11 @@ async function scanRepository(token, owner, repo, branch) {
     const repo = url.searchParams.get("repo");
     const branch = url.searchParams.get("branch");
     const expectedSha = url.searchParams.get("sha") || "";
+    const deploymentId = url.searchParams.get("deploymentId") || "";
+    if (deploymentId) {
+      const preview = await getVercelDeployment(deploymentId);
+      return json(res, 200, preview);
+    }
     if (!owner || !repo || !branch) {
       const error = new Error("Informe owner, repo e branch.");
       error.status = 400;
@@ -914,8 +1069,10 @@ async function scanRepository(token, owner, repo, branch) {
       session.token, owner, repo, branch, files,
       String(body.message || "chore(adailson-studio): update visual styles").slice(0, 120),
     );
-    const preview = await previewDeployment(session.token, owner, repo, branch, commit.sha).catch(() => ({ ready: false, state: "building", description: "A alteração foi salva; a prévia será atualizada pela Vercel." }));
-    return json(res, 200, { commitSha: commit.sha, branch, preview });
+    const repository = await getRepo(session.token, owner, repo);
+    const project = await ensureVercelProject(owner, repo, repository.id);
+    const preview = await createVercelPreviewDeployment(project, repository, branch, commit.sha);
+    return json(res, 200, { commitSha: commit.sha, branch, vercelProjectId: project.id, vercelProjectName: project.name, vercelDeploymentId: preview.deploymentId, preview });
   }
 
   if (action === "pull-request" && method === "POST") {
