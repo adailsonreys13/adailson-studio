@@ -66,22 +66,31 @@ export const EDITOR_RUNTIME = String.raw`(function () {
     return result;
   }
 
+  function safeLink(value) {
+    try {
+      var parsed = new URL(value, window.location.href);
+      return ["http:", "https:", "mailto:", "tel:"].indexOf(parsed.protocol) !== -1 || value.charAt(0) === "#";
+    } catch (error) {
+      return false;
+    }
+  }
+
   function applyItem(item) {
     if (!item || !item.selector) return;
     var element = getElement(item.selector);
     if (!element) return;
     var style = allowedStyle(item.style);
     Object.keys(style).forEach(function (key) { element.style[key] = style[key]; });
-    if (typeof item.text === "string" && element.children.length === 0) {
+    if (typeof item.text === "string" && element.children.length === 0 && element.textContent !== item.text) {
       element.textContent = item.text;
     }
-    if (typeof item.src === "string" && element.tagName === "IMG") {
+    if (typeof item.src === "string" && element.tagName === "IMG" && element.getAttribute("src") !== item.src && safeLink(item.src)) {
       element.setAttribute("src", item.src);
     }
-    if (typeof item.alt === "string" && element.tagName === "IMG") {
+    if (typeof item.alt === "string" && element.tagName === "IMG" && element.getAttribute("alt") !== item.alt) {
       element.setAttribute("alt", item.alt);
     }
-    if (typeof item.href === "string" && element.tagName === "A") {
+    if (typeof item.href === "string" && element.tagName === "A" && element.getAttribute("href") !== item.href && safeLink(item.href)) {
       element.setAttribute("href", item.href);
     }
   }
