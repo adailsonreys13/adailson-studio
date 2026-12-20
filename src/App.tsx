@@ -28,7 +28,8 @@ function App() {
   const importInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    persistProjects(projects);
+    const saved = persistProjects(projects);
+    if (!saved) setToast("O armazenamento do navegador está cheio. Exporte um backup e remova projetos antigos.");
   }, [projects]);
 
   useEffect(() => {
