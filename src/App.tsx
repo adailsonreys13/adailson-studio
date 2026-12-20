@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent } from "react";
 import {
   ArrowRight, Check, Clock3, Code2, Copy, Download, FileUp, FolderOpen,
   LayoutTemplate, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2, Upload, X,
@@ -87,7 +88,7 @@ function App() {
     showToast("Projeto excluído.");
   };
 
-  const importProject = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const importProject = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
