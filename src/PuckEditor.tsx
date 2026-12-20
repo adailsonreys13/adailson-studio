@@ -657,7 +657,7 @@ export default function PuckEditor({ project, onBack, onSave }: PuckEditorProps)
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px;font-family:'DM Sans',Arial,sans-serif}img,video,iframe{max-width:100%}img{height:auto}button,a{font:inherit}a{cursor:pointer}details>summary{cursor:pointer}
-    @media(max-width:700px){main{padding-left:16px!important;padding-right:16px!important}header,footer{max-width:100%}section{max-width:100%}}
+    @media(max-width:700px){main{padding-left:16px!important;padding-right:16px!important}header,footer{max-width:100%}section{max-width:100%}.adailson-columns{grid-template-columns:1fr!important}.adailson-gallery{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
   </style>
 </head>
 <body>
