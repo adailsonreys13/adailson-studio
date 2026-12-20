@@ -464,3 +464,29 @@ ul[data-bullet-list] li::marker{color:var(--bullet-color,#78b936)}
 .github-vercel-setup-warning code{color:#f2d99f;background:#44371f;padding:1px 4px;border-radius:3px}
 .github-vercel-setup-warning a{display:inline-flex;align-items:center;gap:5px;color:#d3f3a9;text-decoration:none;font-size:9px;font-weight:800}
 .github-vercel-setup-warning a:hover{text-decoration:underline}
+
+
+/* Protected Vercel preview access for embedded Studio iframe */
+.github-preview-access{flex-shrink:0;display:flex;flex-direction:column;gap:7px;padding:9px 12px;border-bottom:1px solid #344052;background:#151e2b}
+.github-preview-access-heading{display:flex;align-items:center;gap:7px;min-width:0;color:#d6e1ef}
+.github-preview-access-heading svg{flex-shrink:0;color:#d9bc76}
+.github-preview-access-heading strong{font-size:9px;font-weight:800}
+.github-preview-access-heading span{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8797ad;font-size:8px}
+.github-preview-access-controls{display:flex;align-items:center;gap:7px;min-width:0}
+.github-preview-access-controls input{flex:1;min-width:0;height:31px;padding:0 9px;border:1px solid #3b485d;border-radius:7px;outline:0;background:#0b121d;color:#eff5fd;font-size:9px}
+.github-preview-access-controls input:focus{border-color:#98c967}
+.github-preview-access-controls input::placeholder{color:#718097}
+.github-preview-access-controls button{height:31px;flex-shrink:0;padding:0 10px;border:1px solid #49633b;border-radius:7px;background:#26391e;color:#d9f2bd;font-size:8px;font-weight:800}
+.github-preview-access-controls button:hover{background:#324c27}
+.github-preview-access-controls button:disabled{opacity:.4;cursor:not-allowed}
+.github-preview-access-controls button.github-preview-access-clear{border-color:#465166;background:#1b2533;color:#acb9ca}
+.github-preview-access>small{color:#8291a6;font-size:8px;line-height:1.5}
+.github-preview-access>small code{color:#c9e6a8}
+@media(max-width:760px){
+  .github-preview-access{padding:8px}
+  .github-preview-access-heading{flex-wrap:wrap}
+  .github-preview-access-heading span{width:100%;margin-left:21px}
+  .github-preview-access-controls{flex-wrap:wrap}
+  .github-preview-access-controls input{flex-basis:100%}
+  .github-preview-access>small{font-size:7px}
+}
