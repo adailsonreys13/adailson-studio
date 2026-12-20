@@ -80,7 +80,7 @@ export const EDITOR_RUNTIME = String.raw`(function () {
     var element = getElement(item.selector);
     if (!element) return;
     var style = allowedStyle(item.style);
-    Object.keys(style).forEach(function (key) { element.style[key] = style[key]; });
+    Object.keys(style).forEach(function (key) { var cssName = key.replace(/[A-Z]/g, function (letter) { return "-" + letter.toLowerCase(); }); element.style.setProperty(cssName, style[key], "important"); });
     if (typeof item.text === "string" && element.children.length === 0 && element.textContent !== item.text) {
       element.textContent = item.text;
     }
