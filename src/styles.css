@@ -429,3 +429,12 @@ ul[data-bullet-list] li::marker{color:var(--bullet-color,#78b936)}
   .github-file-group:not([open]){display:none}
   .github-file-editor-header>div small{display:none}
 }
+
+
+.github-asset-preview{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;padding:22px;overflow:auto;background-color:#0b111b;background-image:linear-gradient(45deg,#151f2c 25%,transparent 25%),linear-gradient(-45deg,#151f2c 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151f2c 75%),linear-gradient(-45deg,transparent 75%,#151f2c 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0}
+.github-asset-preview img{display:block;max-width:min(100%,850px);max-height:65%;object-fit:contain;border:1px solid #3a4658;border-radius:8px;box-shadow:0 12px 40px #0008}
+.github-asset-preview>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;color:#c5d2e1;font-size:9px}
+.github-asset-preview>div strong{color:#edf4fc}
+.github-asset-preview>div span{color:#8c9bb0}
+.github-asset-preview>div a{display:inline-flex;align-items:center;gap:5px;color:#c4ed9a;text-decoration:none}
+.github-file-sidebar-heading button:hover{border-color:#8cae5d;color:#c9f19c}
