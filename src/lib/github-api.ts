@@ -140,3 +140,61 @@ export function createGitHubPullRequest(site: GitHubSite): Promise<{
 export function logoutGitHub(): Promise<{ ok: boolean }> {
   return request("logout", { method: "POST" });
 }
+
+export type GitHubProjectFile = {
+  path: string;
+  name: string;
+  size: number;
+  sha: string;
+  kind: "route" | "component" | "style" | "asset" | "database" | "server" | "config" | "code" | "document" | "other" | "protected";
+  protected: boolean;
+  readable: boolean;
+};
+
+export type GitHubProjectTree = {
+  branch: string;
+  treeSha: string;
+  truncated: boolean;
+  totalFiles: number;
+  totalDirectories: number;
+  counts: Record<string, number>;
+  files: GitHubProjectFile[];
+};
+
+export type GitHubFileContent = {
+  path: string;
+  name: string;
+  size: number;
+  sha: string;
+  content: string;
+  kind: string;
+  htmlUrl: string;
+};
+
+export function getGitHubProjectTree(site: GitHubSite): Promise<GitHubProjectTree> {
+  const params = new URLSearchParams({ owner: site.owner, repo: site.repo, branch: site.branch });
+  return request(`tree?${params.toString()}`);
+}
+
+export function readGitHubProjectFile(site: GitHubSite, path: string): Promise<GitHubFileContent> {
+  const params = new URLSearchParams({ owner: site.owner, repo: site.repo, branch: site.branch, path });
+  return request(`file?${params.toString()}`);
+}
+
+export function saveGitHubProjectFile(site: GitHubSite, path: string, content: string): Promise<{
+  path: string;
+  commitSha: string;
+  preview: RemotePreview;
+}> {
+  return request("file-save", {
+    method: "POST",
+    body: JSON.stringify({
+      owner: site.owner,
+      repo: site.repo,
+      branch: site.branch,
+      path,
+      content,
+      message: "chore(adailson-studio): edit " + path,
+    }),
+  });
+}
