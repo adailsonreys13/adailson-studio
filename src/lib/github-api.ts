@@ -31,6 +31,10 @@ export type GitHubSite = {
   commitSha: string;
   previewUrl: string | null;
   previewCommitSha?: string;
+  vercelProjectId?: string;
+  vercelProjectName?: string;
+  vercelDeploymentId?: string;
+  vercelProjectUrl?: string;
   createdAt: string;
 };
 
@@ -40,6 +44,8 @@ export type RemotePreview = {
   state: string;
   description?: string;
   commitSha?: string;
+  deploymentId?: string;
+  updatedAt?: number;
 };
 
 export type VisualOverride = {
@@ -93,6 +99,10 @@ export function importGitHubRepository(owner: string, repo: string): Promise<{
   assetDir: string;
   commitSha: string;
   htmlUrl: string;
+  vercelProjectId: string;
+  vercelProjectName: string;
+  vercelProjectUrl?: string;
+  vercelDeploymentId: string;
   preview: RemotePreview;
 }> {
   return request("import", { method: "POST", body: JSON.stringify({ owner, repo }) });
@@ -105,12 +115,16 @@ export function getGitHubPreview(site: GitHubSite, commitSha?: string): Promise<
     branch: site.branch,
   });
   if (commitSha) params.set("sha", commitSha);
+  if (site.vercelDeploymentId) params.set("deploymentId", site.vercelDeploymentId);
   return request(`preview?${params.toString()}`);
 }
 
 export function saveGitHubOverrides(site: GitHubSite, overrides: VisualOverride[]): Promise<{
   commitSha: string;
   branch: string;
+  vercelProjectId: string;
+  vercelProjectName: string;
+  vercelDeploymentId: string;
   preview: RemotePreview;
 }> {
   return request("save", {
@@ -186,6 +200,9 @@ export function readGitHubProjectFile(site: GitHubSite, path: string): Promise<G
 export function saveGitHubProjectFile(site: GitHubSite, path: string, content: string): Promise<{
   path: string;
   commitSha: string;
+  vercelProjectId: string;
+  vercelProjectName: string;
+  vercelDeploymentId: string;
   preview: RemotePreview;
 }> {
   return request("file-save", {
