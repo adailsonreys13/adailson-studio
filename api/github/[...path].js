@@ -189,15 +189,24 @@ async function previewDeployment(token, owner, repo, branch, expectedSha = "") {
   return { ready: false, state: "queued", description: "Aguardando a Vercel criar a prévia desta branch." };
 }
 
-function findHtmlPath(tree) {
-  const files = tree.tree.filter((item) => item.type === "blob").map((item) => item.path);
-  if (files.includes("index.html")) return "index.html";
-  if (files.includes("public/index.html")) return "public/index.html";
+function findEntryPoint(tree) {
+  const files = new Set((tree.tree || []).filter((item) => item.type === "blob").map((item) => item.path));
+  const candidates = [
+    ["src/app/layout.tsx", "next-app-router"],
+    ["app/layout.tsx", "next-app-router"],
+    ["src/routes/__root.tsx", "tanstack-start"],
+    ["routes/__root.tsx", "tanstack-start"],
+    ["index.html", "html"],
+    ["public/index.html", "html"],
+  ];
+  for (const [path, framework] of candidates) {
+    if (files.has(path)) return { path, framework };
+  }
   return null;
 }
 
-async function chooseAssetDirectory(token, owner, repo, branch, tree, indexPath) {
-  if (indexPath === "public/index.html") return "public/";
+async function chooseAssetDirectory(token, owner, repo, branch, tree, entryPoint) {
+  if (entryPoint.framework === "next-app-router" || entryPoint.framework === "tanstack-start" || entryPoint.path === "public/index.html") return "public/";
   const paths = (tree.tree || []).filter((item) => item.type === "blob").map((item) => item.path);
   const hasViteConfig = paths.some((path) => /^vite\.config\.(js|mjs|ts|mts|cts)$/.test(path));
   if (hasViteConfig) return "public/";
@@ -213,8 +222,8 @@ async function chooseAssetDirectory(token, owner, repo, branch, tree, indexPath)
   return "";
 }
 
-function installRuntime(html) {
-  let result = html;
+function installHtmlRuntime(source) {
+  let result = source;
   if (!result.includes("adailson-studio-overrides.css")) {
     const link = '<link rel="stylesheet" href="/adailson-studio-overrides.css">';
     if (/<\/head>/i.test(result)) result = result.replace(/<\/head>/i, link + "\n</head>");
@@ -227,6 +236,37 @@ function installRuntime(html) {
     else result += "\n" + script;
   }
   return result;
+}
+
+function installJsxRuntime(source) {
+  let result = source;
+  const link = '<link rel="stylesheet" href="/adailson-studio-overrides.css" />';
+  const script = '<script src="/adailson-studio-runtime.js" defer />';
+
+  if (!result.includes("adailson-studio-overrides.css")) {
+    if (/<head(?:\s[^>]*)?>/i.test(result)) {
+      result = result.replace(/<head(?:\s[^>]*)?>/i, (match) => match + "\n        " + link);
+    } else if (/<body(?:\s[^>]*)?>/i.test(result)) {
+      result = result.replace(/<body(?:\s[^>]*)?>/i, (match) => "      <head>\n        " + link + "\n      </head>\n      " + match);
+    } else {
+      throw new Error("O layout React não possui um ponto de inserção reconhecido para o CSS do editor.");
+    }
+  }
+
+  if (!result.includes("adailson-studio-runtime.js")) {
+    if (/<\/body>/i.test(result)) {
+      result = result.replace(/<\/body>/i, "        " + script + "\n      </body>");
+    } else {
+      throw new Error("O layout React não possui o fechamento de body necessário para instalar o inspetor.");
+    }
+  }
+  return result;
+}
+
+function installRuntime(source, framework) {
+  if (framework === "html") return installHtmlRuntime(source);
+  if (framework === "next-app-router" || framework === "tanstack-start") return installJsxRuntime(source);
+  throw new Error("Framework ainda não suportado pelo adaptador visual.");
 }
 
 function overridesToCss(overrides) {
@@ -264,30 +304,50 @@ async function importRepository(token, owner, repo) {
     error.status = 403;
     throw error;
   }
+
   const ref = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/ref/heads/" + safeRef(repository.default_branch));
   const tree = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/trees/" + ref.object.sha + "?recursive=1");
-  const indexPath = findHtmlPath(tree);
-  if (!indexPath) {
-    const error = new Error("Este projeto não possui index.html na raiz nem em public/. A primeira versão do editor visual conectado atende sites estáticos, Vite e Create React App. Projetos Next.js e estruturas sem index.html precisarão de um adaptador próprio.");
+  const entryPoint = findEntryPoint(tree);
+
+  if (!entryPoint) {
+    const error = new Error("Não encontramos um ponto de entrada compatível. O Adailson Studio suporta sites estáticos, Vite, Create React App, Next.js App Router e TanStack Start. Verifique se o repositório contém index.html, src/app/layout.tsx ou src/routes/__root.tsx.");
     error.status = 422;
     throw error;
   }
-  const htmlFile = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(indexPath) + "?ref=" + encodeURIComponent(repository.default_branch));
-  const html = Buffer.from(htmlFile.content.replace(/\n/g, ""), "base64").toString("utf8");
-  const assetDir = await chooseAssetDirectory(token, owner, repo, repository.default_branch, tree, indexPath);
+
+  const sourceFile = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(entryPoint.path) + "?ref=" + encodeURIComponent(repository.default_branch));
+  const source = Buffer.from(sourceFile.content.replace(/\n/g, ""), "base64").toString("utf8");
+  const assetDir = await chooseAssetDirectory(token, owner, repo, repository.default_branch, tree, entryPoint);
   const branch = "adailson-studio/" + slug(repo) + "-" + randomBytes(3).toString("hex");
+
   await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/refs", {
     method: "POST",
     body: { ref: "refs/heads/" + branch, sha: ref.object.sha },
   });
+
+  let patchedSource;
+  try {
+    patchedSource = installRuntime(source, entryPoint.framework);
+  } catch (error) {
+    const wrapped = new Error(error.message || "Não foi possível instalar o inspetor no layout do projeto.");
+    wrapped.status = 422;
+    throw wrapped;
+  }
+
   const files = {
-    [indexPath]: installRuntime(html),
+    [entryPoint.path]: patchedSource,
     [assetDir + "adailson-studio-runtime.js"]: EDITOR_RUNTIME,
     [assetDir + "adailson-studio-overrides.json"]: JSON.stringify({ version: 1, items: [] }, null, 2),
     [assetDir + "adailson-studio-overrides.css"]: "/* Generated by Adailson Studio. */\n",
   };
+
   const commit = await createCommit(token, owner, repo, branch, files, "chore(adailson-studio): enable visual editing preview");
-  const preview = await previewDeployment(token, owner, repo, branch).catch(() => ({ ready: false, state: "queued", description: "Aguardando integração da Vercel com este repositório." }));
+  const preview = await previewDeployment(token, owner, repo, branch).catch(() => ({
+    ready: false,
+    state: "queued",
+    description: "Aguardando a Vercel criar a prévia desta branch.",
+  }));
+
   return {
     owner,
     repo,
@@ -295,7 +355,8 @@ async function importRepository(token, owner, repo) {
     private: repository.private,
     defaultBranch: repository.default_branch,
     branch,
-    indexPath,
+    indexPath: entryPoint.path,
+    framework: entryPoint.framework,
     assetDir,
     commitSha: commit.sha,
     htmlUrl: repository.html_url,
