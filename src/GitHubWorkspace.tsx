@@ -419,17 +419,15 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       setFileError("Arquivo protegido: por segurança, o conteúdo de segredos e arquivos de credenciais não pode ser exibido.");
       return;
     }
-    if (!file.readable) {
-      setFileError(file.kind === "asset"
-        ? "Este é um arquivo de mídia/binário. Ele aparece no inventário, mas ainda não é editável como código."
-        : "Este arquivo está listado no projeto, mas não está disponível para edição textual nesta versão.");
+    if (!file.readable && file.kind !== "asset") {
+      setFileError("Este arquivo está listado no projeto, mas não está disponível para edição textual nesta versão.");
       return;
     }
     setLoadingFile(true);
     try {
       const result = await readGitHubProjectFile(site, file.path);
       setFileContent(result);
-      setFileDraft(result.content);
+      setFileDraft(result.content || "");
     } catch (requestError) {
       setFileError(requestError instanceof Error ? requestError.message : "Não foi possível abrir o arquivo.");
     } finally {
@@ -783,14 +781,19 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
                     </header>
                     {loadingFile ? (
                       <div className="github-file-empty"><LoaderCircle className="spin" size={22}/>Lendo arquivo no GitHub…</div>
-                    ) : fileContent ? (
+                    ) : fileContent?.dataUrl ? (
+                      <div className="github-asset-preview">
+                        <img src={fileContent.dataUrl} alt={activeFile.name} />
+                        <div><strong>{activeFile.name}</strong><span>{formatFileSize(fileContent.size)} · imagem do repositório</span><a href={fileContent.htmlUrl} target="_blank" rel="noreferrer">Abrir arquivo no GitHub <ExternalLink size={12}/></a></div>
+                      </div>
+                    ) : fileContent?.content !== undefined ? (
                       <textarea
                         className="github-code-editor"
                         spellCheck={false}
                         autoCapitalize="off"
                         autoCorrect="off"
                         value={fileDraft}
-                        onChange={(event) => { setFileDraft(event.target.value); setFileDirty(event.target.value !== fileContent.content); }}
+                        onChange={(event) => { setFileDraft(event.target.value); setFileDirty(event.target.value !== (fileContent.content || "")); }}
                         aria-label={"Código de " + activeFile.path}
                       />
                     ) : (
