@@ -1053,20 +1053,35 @@ async function scanRepository(token, owner, repo, branch) {
     const branch = url.searchParams.get("branch");
     const expectedSha = url.searchParams.get("sha") || "";
     const deploymentId = url.searchParams.get("deploymentId") || "";
-    if (deploymentId) {
-      if (!owner || !repo) {
-        const error = new Error("Informe o repositório para validar a prévia.");
-        error.status = 400;
-        throw error;
-      }
-      const preview = await getVercelDeployment(deploymentId, owner, repo);
-      return json(res, 200, preview);
-    }
     if (!owner || !repo || !branch) {
       const error = new Error("Informe owner, repo e branch.");
       error.status = 400;
       throw error;
     }
+    if (deploymentId) {
+      const preview = await getVercelDeployment(deploymentId, owner, repo);
+      return json(res, 200, preview);
+    }
+
+    // Upgrade older locally saved imports: provision Vercel and create a Preview deployment automatically.
+    if (process.env.VERCEL_TOKEN) {
+      const repository = await getRepo(session.token, owner, repo);
+      const project = await ensureVercelProject(owner, repo, repository.id);
+      const branchRef = await github(
+        session.token,
+        "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/ref/heads/" + safeRef(branch)
+      );
+      const currentSha = branchRef.object.sha;
+      const deploymentSha = expectedSha || currentSha;
+      const preview = await createVercelPreviewDeployment(project, repository, branch, deploymentSha);
+      return json(res, 200, {
+        ...preview,
+        vercelProjectId: project.id,
+        vercelProjectName: project.name,
+        vercelProjectUrl: "https://vercel.com/dashboard",
+      });
+    }
+
     const preview = await previewDeployment(session.token, owner, repo, branch, expectedSha);
     return json(res, 200, preview);
   }
