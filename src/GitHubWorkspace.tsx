@@ -157,11 +157,24 @@ export default function GitHubWorkspace({ open, onClose }: Props) {
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const githubState = query.get("github");
+    if (githubState === "connected") {
+      setMessage("GitHub conectado. Escolha um repositório para importar.");
+    } else if (githubState === "error") {
+      const reason = query.get("reason");
+      const messages: Record<string, string> = {
+        config: "A Vercel não encontrou todas as variáveis OAuth. Confira APP_URL, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET e SESSION_SECRET e faça um novo deploy.",
+        state: "O retorno do GitHub chegou por um endereço diferente do início do login ou o cookie de segurança expirou. Inicie a conexão novamente pelo domínio principal.",
+        denied: "A autorização foi cancelada no GitHub. Clique em Conectar GitHub e autorize o Adailson Studio.",
+        incorrect_client_credentials: "O GitHub rejeitou o Client ID ou Client Secret. Confira as credenciais cadastradas na Vercel.",
+        bad_verification_code: "O código OAuth expirou ou já foi utilizado. Inicie a conexão novamente.",
+        redirect_uri_mismatch: "O endereço de retorno não corresponde ao cadastrado na GitHub OAuth App.",
+        credentials: "O GitHub não aceitou as credenciais ou o endereço de retorno. Confira a OAuth App e as variáveis da Vercel.",
+      };
+      setError(messages[reason || ""] || "A conexão com o GitHub não foi concluída. Confira as configurações OAuth e tente novamente.");
+    }
     if (githubState) {
-      setMessage(githubState === "connected"
-        ? "GitHub conectado. Escolha um repositório para importar."
-        : "A conexão com o GitHub não foi concluída. Tente novamente.");
       query.delete("github");
+      query.delete("reason");
       const cleaned = window.location.pathname + (query.toString() ? "?" + query.toString() : "") + window.location.hash;
       window.history.replaceState({}, "", cleaned);
     }
