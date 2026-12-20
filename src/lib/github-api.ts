@@ -1,6 +1,8 @@
 export type GitHubSession = {
   connected: boolean;
   user?: { login: string; avatarUrl: string; htmlUrl: string };
+  vercelConfigured?: boolean;
+  vercelTeamConfigured?: boolean;
 };
 
 export type GitHubRepository = {
