@@ -779,7 +779,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
                   <>
                     <header className="github-file-editor-header">
                       <div><FileCode2 size={16}/><span>{activeFile.path}</span><small>{formatFileSize(activeFile.size)}</small></div>
-                      {fileContent && <button className="github-save-button" onClick={() => void saveOpenFile()} disabled={!fileDirty || savingFile}><Save size={14}/>{savingFile ? "Salvando…" : "Salvar arquivo no GitHub"}</button>}
+                      {fileContent?.content !== undefined && <button className="github-save-button" onClick={() => void saveOpenFile()} disabled={!fileDirty || savingFile}><Save size={14}/>{savingFile ? "Salvando…" : "Salvar arquivo no GitHub"}</button>}
                     </header>
                     {loadingFile ? (
                       <div className="github-file-empty"><LoaderCircle className="spin" size={22}/>Lendo arquivo no GitHub…</div>
