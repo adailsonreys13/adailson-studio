@@ -28,6 +28,35 @@ import type {
   VisualOverride,
 } from "./lib/github-api";
 
+
+const FILE_KIND_LABELS: Record<string, string> = {
+  route: "Páginas e rotas",
+  component: "Componentes",
+  style: "Estilos",
+  asset: "Imagens e arquivos",
+  database: "Banco de dados",
+  server: "Servidor e API",
+  config: "Configurações",
+  code: "Código",
+  document: "Documentação",
+  protected: "Arquivos protegidos",
+  other: "Outros arquivos",
+};
+
+function formatFileSize(size: number): string {
+  if (size < 1024) return size + " B";
+  if (size < 1024 * 1024) return (size / 1024).toFixed(1) + " KB";
+  return (size / (1024 * 1024)).toFixed(1) + " MB";
+}
+
+function fileIcon(kind: string) {
+  if (kind === "asset") return <ImageIcon size={14} />;
+  if (kind === "protected") return <LockKeyhole size={14} />;
+  if (kind === "route" || kind === "component" || kind === "code" || kind === "server") return <FileCode2 size={14} />;
+  if (kind === "style") return <FileText size={14} />;
+  return <FileText size={14} />;
+}
+
 const STORAGE_KEY = "adailson-studio-github-sites-v1";
 
 type SelectedElement = {
