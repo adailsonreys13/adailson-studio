@@ -1175,7 +1175,7 @@ async function scanRepository(token, owner, repo, branch) {
     );
     const repository = await getRepo(session.token, owner, repo);
     const project = await ensureVercelProject(owner, repo, repository.id);
-    const preview = await createVercelPreviewDeployment(project, repository, branch, commit.sha);
+    const preview = await createVercelPreviewDeployment(project, repository, branch, commit.sha, session.token);
     return json(res, 200, { commitSha: commit.sha, branch, vercelProjectId: project.id, vercelProjectName: project.name, vercelDeploymentId: preview.deploymentId, preview });
   }
 
