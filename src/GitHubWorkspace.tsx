@@ -330,6 +330,16 @@ export default function GitHubWorkspace({ open, onClose }: Props) {
                 </div>
                 <button className="github-quiet-button" onClick={() => void handleLogout()}><LogOut size={14} /> Desconectar</button>
               </div>
+              {!session.vercelConfigured && (
+                <div className="github-vercel-setup-warning">
+                  <div><Globe size={17}/></div>
+                  <section>
+                    <strong>Ative a criação automática de prévias</strong>
+                    <p>Falta cadastrar <code>VERCEL_TOKEN</code> nas variáveis de ambiente do projeto Adailson Studio. Depois disso, o Studio criará e conectará cada projeto Vercel automaticamente, sem você precisar abrir a tela New Project.</p>
+                    <a href="https://vercel.com/account/tokens" target="_blank" rel="noreferrer">Criar Access Token da Vercel <ExternalLink size={12}/></a>
+                  </section>
+                </div>
+              )}
 
               {sites.length > 0 && (
                 <section className="github-linked-sites">
