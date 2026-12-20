@@ -28,6 +28,7 @@ export type GitHubSite = {
   private: boolean;
   commitSha: string;
   previewUrl: string | null;
+  previewCommitSha?: string;
   createdAt: string;
 };
 
