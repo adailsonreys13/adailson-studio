@@ -190,6 +190,7 @@ export default function GitHubWorkspace({ open, onClose }: Props) {
         defaultBranch: result.defaultBranch,
         branch: result.branch,
         indexPath: result.indexPath,
+        assetDir: result.assetDir,
         htmlUrl: result.htmlUrl,
         private: result.private,
         commitSha: result.commitSha,
