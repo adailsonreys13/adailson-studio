@@ -443,3 +443,14 @@ ul[data-bullet-list] li::marker{color:var(--bullet-color,#78b936)}
 .github-scan-status{min-height:28px;display:flex;align-items:center;gap:7px;margin:0 10px 8px;padding:6px 8px;border:1px solid #384a32;border-radius:7px;background:#192419;color:#c3e69e;font-size:8px;line-height:1.5}
 .github-scan-status svg{flex-shrink:0}
 .github-file-search input::placeholder{color:#718096}
+
+
+.github-preview-waiting.timed-out .github-preview-spinner{background:#38272a;color:#ffb4ad}
+.github-preview-waiting.timed-out .github-preview-spinner svg{animation:none}
+.github-preview-steps{width:min(100%,490px);display:flex;flex-direction:column;gap:8px;margin:9px 0;padding:13px 15px;border:1px solid #66513a;border-radius:10px;background:#282318;text-align:left}
+.github-preview-steps strong{color:#f2d69e;font-size:10px;margin-bottom:2px}
+.github-preview-steps span{color:#c4b99f;font-size:9px;line-height:1.55}
+.github-preview-steps b{color:#fff0ce}
+.github-preview-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:13px;margin-top:4px}
+.github-preview-retry{height:34px;display:inline-flex;align-items:center;gap:7px;margin-top:5px;padding:0 12px;border:1px solid #596d44;border-radius:8px;background:#1f2c1a;color:#d8f3b6;font-size:9px;font-weight:800}
+.github-preview-retry:hover{background:#2a3b21;border-color:#8ab95d}
