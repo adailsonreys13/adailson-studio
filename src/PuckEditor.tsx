@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { exportProjectJSON, parseProjectImport } from "./lib/project-store";
 import type { StudioProject } from "./lib/project-store";
 import {
-  ArrowLeft, LayoutTemplate, Monitor, Smartphone, Tablet, Download, Upload, Eye, FileCode2, X, Save,
+  ArrowLeft, LayoutTemplate, Monitor, Smartphone, Tablet, Download, Upload, Eye, FileCode2, X,
 } from "lucide-react";
 
 const config: any = {
@@ -86,13 +86,15 @@ const config: any = {
         background: { type: "text", label: "Cor ou gradiente do fundo" },
         padding: { type: "number", label: "Espaçamento interno" },
         radius: { type: "number", label: "Arredondamento" },
-        minHeight: { type: "number", label: "Altura mínima" }
+        minHeight: { type: "number", label: "Altura mínima" },
+        anchorId: { type: "text", label: "Âncora da seção (para links do menu)" }
       },
       defaultProps: {
         background: "linear-gradient(135deg, #14233b, #314b70)",
         padding: 64,
         radius: 24,
         minHeight: 300,
+        anchorId: "inicio",
         content: [
           { type: "Eyebrow", props: { text: "SEU PRÓXIMO PROJETO" } },
           { type: "Heading", props: { text: "Seu site começa com uma boa ideia.", size: 42, color: "#ffffff", alignment: "center" } },
@@ -100,8 +102,8 @@ const config: any = {
           { type: "ButtonBlock", props: { label: "Começar agora", url: "#contato", background: "#b9f36b", color: "#17220b", radius: 12, alignment: "center" } }
         ]
       },
-      render: ({ content: Content, background, padding, radius, minHeight }: any) => (
-        <section style={{ background, padding, borderRadius: radius, minHeight, display: "flex", flexDirection: "column", justifyContent: "center", gap: 22, boxSizing: "border-box" }}>
+      render: ({ content: Content, background, padding, radius, minHeight, anchorId }: any) => (
+        <section id={anchorId || undefined} style={{ background, padding, borderRadius: radius, minHeight, display: "flex", flexDirection: "column", justifyContent: "center", gap: 22, boxSizing: "border-box" }}>
           <Content />
         </section>
       )
@@ -114,11 +116,12 @@ const config: any = {
         gap: { type: "number", label: "Espaço entre colunas" },
         background: { type: "text", label: "Fundo" },
         padding: { type: "number", label: "Espaçamento interno" },
-        radius: { type: "number", label: "Arredondamento" }
+        radius: { type: "number", label: "Arredondamento" },
+        anchorId: { type: "text", label: "Âncora da seção" }
       },
-      defaultProps: { gap: 28, background: "#ffffff", padding: 28, radius: 16 },
-      render: ({ left: Left, right: Right, gap, background, padding, radius }: any) => (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap, background, padding, borderRadius: radius, alignItems: "center" }}>
+      defaultProps: { gap: 28, background: "#ffffff", padding: 28, radius: 16, anchorId: "" },
+      render: ({ left: Left, right: Right, gap, background, padding, radius, anchorId }: any) => (
+        <div id={anchorId || undefined} className="adailson-columns" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap, background, padding, borderRadius: radius, alignItems: "center" }}>
           <Left /><Right />
         </div>
       )
@@ -177,6 +180,29 @@ const config: any = {
           <a href={url || "#"} onClick={(event) => event.preventDefault()} style={{ display: "inline-block", background, color, borderRadius: radius, padding: "13px 24px", textDecoration: "none", fontSize: 14, fontWeight: 800 }}>{label}</a>
         </div>
       )
+    },
+    WhatsAppButton: {
+      label: "Botão do WhatsApp",
+      fields: {
+        phone: { type: "text", label: "Número com DDD e país" },
+        message: { type: "textarea", label: "Mensagem inicial" },
+        label: { type: "text", label: "Texto do botão" },
+        background: { type: "text", label: "Fundo do botão" },
+        color: { type: "text", label: "Cor do texto" },
+        alignment: { type: "select", label: "Alinhamento", options: [{ label: "Esquerda", value: "flex-start" }, { label: "Centro", value: "center" }, { label: "Direita", value: "flex-end" }] }
+      },
+      defaultProps: { phone: "5511999999999", message: "Olá! Gostaria de mais informações.", label: "Conversar pelo WhatsApp", background: "#25D366", color: "#ffffff", alignment: "center" },
+      render: ({ phone, message, label, background, color, alignment }: any) => {
+        const digits = String(phone || "").replace(/\\D/g, "");
+        const href = digits ? "https://wa.me/" + digits + "?text=" + encodeURIComponent(message || "") : "https://wa.me/";
+        return (
+          <div style={{ display: "flex", justifyContent: alignment }}>
+            <a href={href} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 9, background, color, borderRadius: 999, padding: "13px 20px", textDecoration: "none", fontSize: 14, fontWeight: 800 }}>
+              <span aria-hidden="true" style={{ fontSize: 17 }}>◉</span>{label}
+            </a>
+          </div>
+        );
+      }
     },
     ImageBlock: {
       label: "Imagem",
@@ -319,9 +345,27 @@ const config: any = {
       },
       defaultProps: { urls: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900\nhttps://images.unsplash.com/photo-1497366216548-37526070297c?w=900\nhttps://images.unsplash.com/photo-1497366811353-6870744d04b2?w=900", columns: "3", radius: 12, gap: 12 },
       render: ({ urls, columns, radius, gap }: any) => (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(" + (columns || 3) + ", minmax(0, 1fr))", gap }}>
+        <div className="adailson-gallery" style={{ display: "grid", gridTemplateColumns: "repeat(" + (columns || 3) + ", minmax(0, 1fr))", gap }}>
           {String(urls || "").split("\n").map((url: string, index: number) => url.trim() ? <img key={index} src={url.trim()} alt={"Imagem da galeria " + (index + 1)} loading="lazy" style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: radius }} /> : null)}
         </div>
+      )
+    },
+    SocialLinks: {
+      label: "Links de redes sociais",
+      fields: {
+        links: { type: "textarea", label: "Uma rede por linha: Nome|URL" },
+        color: { type: "text", label: "Cor dos links" },
+        background: { type: "text", label: "Fundo" },
+        alignment: { type: "select", label: "Alinhamento", options: [{ label: "Esquerda", value: "flex-start" }, { label: "Centro", value: "center" }, { label: "Direita", value: "flex-end" }] }
+      },
+      defaultProps: { links: "Instagram|https://instagram.com\nFacebook|https://facebook.com\nYouTube|https://youtube.com", color: "#263247", background: "transparent", alignment: "center" },
+      render: ({ links, color, background, alignment }: any) => (
+        <nav aria-label="Redes sociais" style={{ display: "flex", flexWrap: "wrap", justifyContent: alignment, gap: 10, padding: 8, background }}>
+          {String(links || "").split("\\n").filter(Boolean).map((line: string, index: number) => {
+            const [name, url] = line.split("|");
+            return <a key={index} href={url || "#"} target="_blank" rel="noreferrer" style={{ color, textDecoration: "none", border: "1px solid currentColor", borderRadius: 999, padding: "8px 13px", fontSize: 12, fontWeight: 700 }}>{name}</a>;
+          })}
+        </nav>
       )
     },
     SiteFooter: {
@@ -437,6 +481,46 @@ const templates: Record<string, any> = {
     ],
     root: { props: { seoTitle: "Barbearia Império | Cortes e barba", seoDescription: "Agende seu horário e conheça nossos serviços de barbearia.", pageSlug: "barbearia", pageBackground: "#f1eee8", contentWidth: "1180px" } }
   },
+  clinic: {
+    content: [
+      { type: "SiteHeader", props: { id: "clinic-header", brand: "ODONTO VIDA", links: "Início|#inicio\nTratamentos|#tratamentos\nEquipe|#equipe\nContato|#contato", ctaText: "Agendar avaliação", ctaUrl: "#contato", background: "#ffffff", color: "#173044" } },
+      { type: "Section", props: { id: "clinic-hero", anchorId: "inicio", background: "linear-gradient(135deg, #123b49, #246b70)", padding: 66, radius: 20, minHeight: 360, content: [
+        { type: "Eyebrow", props: { text: "CUIDADO E CONFIANÇA", color: "#c8f2dc", alignment: "center" } },
+        { type: "Heading", props: { text: "Seu sorriso merece atenção especial.", size: 42, color: "#ffffff", alignment: "center" } },
+        { type: "Paragraph", props: { text: "Conheça nossos tratamentos e agende uma avaliação com nossa equipe.", size: 17, color: "#e1f0ed", alignment: "center" } },
+        { type: "WhatsAppButton", props: { phone: "5579999999999", message: "Olá! Gostaria de agendar uma avaliação.", label: "Agendar pelo WhatsApp", background: "#25D366", color: "#ffffff", alignment: "center" } }
+      ] } },
+      { type: "Heading", props: { text: "Tratamentos", size: 32, color: "#173044", alignment: "center" } },
+      { type: "Columns", props: { id: "clinic-treatments", anchorId: "tratamentos", gap: 18, background: "transparent", padding: 0, radius: 0,
+        left: [{ type: "InfoCard", props: { title: "Implantes dentários", description: "Apresente aqui como funciona o tratamento, indicações e diferenciais da clínica.", eyebrow: "REABILITAÇÃO ORAL", background: "#ffffff", color: "#173044", accent: "#279b91", padding: 24, radius: 14 } }],
+        right: [{ type: "InfoCard", props: { title: "Estética do sorriso", description: "Explique os procedimentos oferecidos e convide o paciente para uma avaliação.", eyebrow: "ESTÉTICA", background: "#ffffff", color: "#173044", accent: "#279b91", padding: 24, radius: 14 } }]
+      } },
+      { type: "QuoteBlock", props: { quote: "Adicione aqui um depoimento autorizado de um paciente.", author: "Nome do paciente", role: "Depoimento ilustrativo — substitua por uma avaliação real", background: "#ffffff", color: "#173044", accent: "#279b91" } },
+      { type: "CalloutBanner", props: { id: "clinic-contact", title: "Vamos cuidar do seu sorriso?", description: "Converse com nossa equipe e tire suas dúvidas.", buttonText: "Falar com a clínica", buttonUrl: "https://wa.me/5579999999999", background: "linear-gradient(120deg, #123b49, #246b70)", color: "#ffffff" } },
+      { type: "SiteFooter", props: { id: "clinic-footer", brand: "ODONTO VIDA", description: "Cuidado, acolhimento e atenção à saúde bucal.", copyright: "© 2026 Odonto Vida. Todos os direitos reservados.", background: "#102c38", color: "#e7f4f2" } }
+    ],
+    root: { props: { seoTitle: "Clínica odontológica | Odonto Vida", seoDescription: "Conheça os tratamentos odontológicos e agende sua avaliação.", pageSlug: "clinica-odontologica", pageBackground: "#eff7f5", contentWidth: "1180px" } }
+  },
+  store: {
+    content: [
+      { type: "SiteHeader", props: { id: "store-header", brand: "SUA LOJA", links: "Início|#inicio\nProdutos|#produtos\nSobre|#sobre\nContato|#contato", ctaText: "Comprar agora", ctaUrl: "#produtos", background: "#171923", color: "#ffffff" } },
+      { type: "Section", props: { id: "store-hero", anchorId: "inicio", background: "linear-gradient(135deg, #252343, #5b4d8e)", padding: 68, radius: 22, minHeight: 360, content: [
+        { type: "Eyebrow", props: { text: "NOVIDADES DA TEMPORADA", color: "#e3d9ff", alignment: "center" } },
+        { type: "Heading", props: { text: "Produtos escolhidos para você.", size: 42, color: "#ffffff", alignment: "center" } },
+        { type: "Paragraph", props: { text: "Apresente sua coleção, destaque ofertas e convide seus clientes a conhecer sua loja.", size: 17, color: "#ece8ff", alignment: "center" } },
+        { type: "ButtonBlock", props: { label: "Ver produtos", url: "#produtos", background: "#f6d978", color: "#28213c", radius: 12, alignment: "center" } }
+      ] } },
+      { type: "Heading", props: { text: "Destaques da loja", size: 32, color: "#252343", alignment: "center" } },
+      { type: "ImageGallery", props: { id: "store-gallery", urls: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=900\nhttps://images.unsplash.com/photo-1542291026-7eec264c27ff?w=900\nhttps://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=900", columns: "3", radius: 14, gap: 14 } },
+      { type: "Columns", props: { id: "store-products", anchorId: "produtos", gap: 18, background: "transparent", padding: 0, radius: 0,
+        left: [{ type: "InfoCard", props: { title: "Produto em destaque", description: "Adicione uma descrição, detalhes e o link para comprar este produto.", eyebrow: "MAIS VENDIDO", background: "#ffffff", color: "#252343", accent: "#7964b5", padding: 24, radius: 14 } }],
+        right: [{ type: "InfoCard", props: { title: "Novidade", description: "Apresente um lançamento ou uma oferta especial da sua loja.", eyebrow: "NOVIDADE", background: "#ffffff", color: "#252343", accent: "#7964b5", padding: 24, radius: 14 } }]
+      } },
+      { type: "WhatsAppButton", props: { phone: "5511999999999", message: "Olá! Gostaria de saber mais sobre os produtos.", label: "Tire dúvidas pelo WhatsApp", background: "#25D366", color: "#ffffff", alignment: "center" } },
+      { type: "SiteFooter", props: { id: "store-footer", brand: "SUA LOJA", description: "Informações de entrega, pagamento e atendimento.", copyright: "© 2026 Sua Loja. Todos os direitos reservados.", background: "#171923", color: "#efedfa" } }
+    ],
+    root: { props: { seoTitle: "Sua Loja | Produtos e novidades", seoDescription: "Conheça nossos produtos e novidades.", pageSlug: "loja", pageBackground: "#f5f4fa", contentWidth: "1180px" } }
+  },
   portfolio: {
     content: [
       { type: "SiteHeader", props: { id: "portfolio-header", brand: "SEU NOME", links: "Início|#inicio\nProjetos|#projetos\nSobre|#sobre\nContato|#contato", ctaText: "Vamos conversar", ctaUrl: "#contato", background: "#111827", color: "#ffffff" } },
@@ -485,6 +569,17 @@ export default function PuckEditor({ project, onBack, onSave }: PuckEditorProps)
   useEffect(() => () => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
   }, []);
+
+  const handleBack = () => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    onSave({
+      ...project,
+      name: projectTitle.trim() || project.name,
+      data: latestData.current,
+      updatedAt: new Date().toISOString(),
+    });
+    onBack();
+  };
 
   const persistNow = (nextData: any, message = "Salvo neste navegador") => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
@@ -611,7 +706,7 @@ ${markup}
   return (
     <main className="puck-app">
       <header className="puck-app-bar">
-        <button className="puck-back-button" onClick={onBack}><ArrowLeft size={18}/> Projetos</button>
+        <button className="puck-back-button" onClick={handleBack}><ArrowLeft size={18}/> Projetos</button>
         <label className="puck-project-name">
           <span>PROJETO</span>
           <input
@@ -630,6 +725,8 @@ ${markup}
             <option value="landing">Landing page</option>
             <option value="barbearia">Barbearia</option>
             <option value="portfolio">Portfólio</option>
+            <option value="clinic">Clínica odontológica</option>
+            <option value="store">Loja online</option>
           </select>
           <button className="puck-file-button" onClick={() => setPreviewOpen(true)}><Eye size={14}/> Prévia</button>
           <label className="puck-file-button"><Upload size={14}/> Importar<input type="file" accept="application/json,.json" onChange={importProject}/></label>
