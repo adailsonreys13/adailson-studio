@@ -378,6 +378,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
   const [workspaceTab, setWorkspaceTab] = useState<"preview" | "files">("preview");
   const [projectTree, setProjectTree] = useState<GitHubProjectTree | null>(null);
   const [loadingTree, setLoadingTree] = useState(false);
+  const [treeVersion, setTreeVersion] = useState(0);
   const [fileSearch, setFileSearch] = useState("");
   const [activeFile, setActiveFile] = useState<GitHubProjectFile | null>(null);
   const [fileContent, setFileContent] = useState<GitHubFileContent | null>(null);
@@ -396,7 +397,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       .catch((requestError) => { if (!cancelled) setFileError(requestError instanceof Error ? requestError.message : "Não foi possível ler a estrutura do repositório."); })
       .finally(() => { if (!cancelled) setLoadingTree(false); });
     return () => { cancelled = true; };
-  }, [site.owner, site.repo, site.branch, site.commitSha]);
+  }, [site.owner, site.repo, site.branch, site.commitSha, treeVersion]);
 
   const groupedFiles = useMemo(() => {
     const files = projectTree?.files || [];
@@ -455,6 +456,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       setRuntimeReady(false);
       setWaitingPreview(true);
       setProjectTree(null);
+      setTreeVersion((value) => value + 1);
     } catch (requestError) {
       setFileError(requestError instanceof Error ? requestError.message : "Não foi possível salvar o arquivo no GitHub.");
     } finally {
@@ -746,7 +748,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
               <aside className="github-file-sidebar">
                 <div className="github-file-sidebar-heading">
                   <div><strong>Arquivos do projeto</strong><span>{projectTree?.totalFiles ?? 0} arquivos · {projectTree?.totalDirectories ?? 0} pastas</span></div>
-                  <button title="Atualizar lista" onClick={() => { setProjectTree(null); setFileContent(null); setActiveFile(null); }}><RefreshCw size={14}/></button>
+                  <button title="Atualizar lista" onClick={() => { setProjectTree(null); setFileContent(null); setActiveFile(null); setTreeVersion((value) => value + 1); }}><RefreshCw size={14}/></button>
                 </div>
                 <label className="github-file-search"><Search size={14}/><input value={fileSearch} onChange={(event) => setFileSearch(event.target.value)} placeholder="Buscar arquivo ou pasta..."/></label>
                 {loadingTree ? (
@@ -800,7 +802,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
                       <div className="github-file-empty"><FileText size={27}/><strong>Arquivo não editável como texto</strong><p>{fileError || "Este arquivo está listado no inventário do repositório."}</p></div>
                     )}
                     {fileError && <div className="github-file-error"><CircleAlert size={14}/>{fileError}</div>}
-                    {fileContent && <div className="github-code-status">{fileDirty ? "Alterações não salvas" : "Arquivo sincronizado com a branch " + site.branch} · UTF-8 · {fileContent.size.toLocaleString("pt-BR")} bytes</div>}
+                    {fileContent?.content !== undefined && <div className="github-code-status">{fileDirty ? "Alterações não salvas" : "Arquivo sincronizado com a branch " + site.branch} · UTF-8 · {fileContent.size.toLocaleString("pt-BR")} bytes</div>}
                   </>
                 ) : (
                   <div className="github-file-empty">
