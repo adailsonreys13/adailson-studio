@@ -174,7 +174,7 @@ export const EDITOR_RUNTIME = String.raw`(function () {
 
   function onClick(event) {
     if (!editing || !event.isTrusted) return;
-    var target = event.target && event.target.closest ? event.target.closest("body *") : event.target;
+    var target = event.target && event.target.closest ? event.target.closest("a,button,img,input,textarea,select,video,iframe") || event.target.closest("body *") : event.target;
     if (!target || target.closest("[data-adailson-studio-ignore]")) return;
     event.preventDefault();
     event.stopPropagation();
@@ -184,7 +184,7 @@ export const EDITOR_RUNTIME = String.raw`(function () {
 
   function onMove(event) {
     if (!editing || !event.isTrusted) return;
-    var target = event.target && event.target.closest ? event.target.closest("body *") : event.target;
+    var target = event.target && event.target.closest ? event.target.closest("a,button,img,input,textarea,select,video,iframe") || event.target.closest("body *") : event.target;
     if (!target || target.closest("[data-adailson-studio-ignore]")) return;
     if (hover && hover !== selected) hover.classList.remove("adailson-studio-hover");
     hover = target;
