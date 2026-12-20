@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, Check, ChevronRight, CircleAlert, ExternalLink, Eye, FileCode2,
-  Github, Globe, Image as ImageIcon, LoaderCircle, LogOut, Monitor, Move,
+  ArrowLeft, Check, ChevronRight, CircleAlert, ExternalLink, FileCode2,
+  Github, Globe, LoaderCircle, LogOut, Monitor, Move,
   RefreshCw, Save, Search, Smartphone, Tablet, Type, Upload, X,
 } from "lucide-react";
 import {
@@ -79,11 +79,6 @@ function colorHex(value: string): string {
   const match = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
   if (!match) return "#ffffff";
   return "#" + match.slice(1, 4).map((part) => Number(part).toString(16).padStart(2, "0")).join("");
-}
-
-function cssNumber(value: string | undefined): number {
-  const parsed = Number.parseFloat(value || "0");
-  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function randomToken(): string {
