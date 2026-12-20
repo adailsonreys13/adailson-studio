@@ -9,7 +9,10 @@ Editor visual para sites conectados ao GitHub, com pré-visualização de branch
 - Adaptadores de importação para HTML estático, Vite, Create React App, Next.js App Router e TanStack Start.
 - Reconhecimento de entradas `index.html`, `src/app/layout.tsx`, `app/layout.tsx`, `src/routes/__root.tsx` e `routes/__root.tsx`.
 - Criação de branch isolada `adailson-studio/<site>-<id>`, sem gravar diretamente na branch de produção.
-- Instalação do inspetor visual no layout/HTML e criação dos arquivos públicos auxiliares.
+- Inventário recursivo de todos os diretórios e arquivos versionados, agrupados por rotas, componentes, estilos, mídias, banco de dados, servidor, configurações, documentos e outros.
+- Leitura sob demanda dos conteúdos reais de arquivos de código, páginas, componentes, CSS, configurações, documentação e SQL, com editor de código que salva commits na branch de edição.
+- Pré-visualização de imagens do repositório diretamente no explorador de arquivos.
+- Bloqueio de leitura/edição para `.env.local`, `.env` e arquivos de chaves privadas, preservando credenciais.
 - Seleção de elementos na prévia, edição de texto simples, URLs de links e imagens, dimensões, cores, margens, espaçamentos, arredondamento e deslocamento.
 - Persistência das alterações no repositório: estilos em `adailson-studio-overrides.css` e conteúdo/atributos em `adailson-studio-overrides.json`.
 - Pré-visualização responsiva pelo Preview Deployment da Vercel.
@@ -27,7 +30,7 @@ Editor visual para sites conectados ao GitHub, com pré-visualização de branch
 
 ## Limites do adaptador visual
 
-Os adaptadores adicionam um runtime de edição ao ponto de entrada do projeto. As alterações de estilo são salvas em um arquivo CSS e textos simples/atributos compatíveis são salvos em JSON. Esta versão **não reescreve automaticamente os componentes React/JSX/TSX originais nem altera lógica de negócio, rotas, estados ou consultas de dados**. Elementos complexos e texto dentro de componentes com filhos precisam de um adaptador de código mais específico.
+Os adaptadores adicionam um runtime de edição ao ponto de entrada do projeto. As alterações de estilo são salvas em um arquivo CSS e textos simples/atributos compatíveis são salvos em JSON. O explorador também lista o inventário recursivo do repositório e permite abrir/editar arquivos textuais compatíveis individualmente. Esta versão **não reescreve automaticamente os componentes React/JSX/TSX originais nem altera lógica de negócio, rotas, estados ou consultas de dados**. Elementos complexos e texto dentro de componentes com filhos precisam de um adaptador de código mais específico.
 
 A prévia requer que o repositório esteja conectado a um projeto Vercel e que a integração GitHub da Vercel gere Preview Deployments nas branches.
 
