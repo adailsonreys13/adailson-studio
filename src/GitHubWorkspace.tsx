@@ -563,9 +563,11 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
     setWaitingPreview(true);
 
     const check = async () => {
+      let latestResult: RemotePreview | null = null;
       try {
         const result = await getGitHubPreview(site, site.commitSha);
         if (stopped) return;
+        latestResult = result;
         setPreview(result);
         if (result.ready && result.url && (!result.commitSha || result.commitSha === site.commitSha)) {
           onUpdate({ ...site, previewUrl: result.url, previewCommitSha: site.commitSha });
@@ -580,10 +582,10 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       }
 
       if (stopped) return;
-      if (["error", "canceled"].includes(String(result.state).toLowerCase())) {
+      if (latestResult && ["error", "canceled"].includes(String(latestResult.state).toLowerCase())) {
         setPreviewTimedOut(true);
         setWaitingPreview(false);
-        setError(result.description || "A Vercel não conseguiu compilar este projeto. Consulte os logs do deployment.");
+        setError(latestResult.description || "A Vercel não conseguiu compilar este projeto. Consulte os logs do deployment.");
         return;
       }
       if (Date.now() - startedAt >= 300000) {
