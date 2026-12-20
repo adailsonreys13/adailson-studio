@@ -55,7 +55,7 @@ export const EDITOR_RUNTIME = String.raw`(function () {
       "color", "backgroundColor", "borderRadius", "borderWidth", "borderColor",
       "display", "flexDirection", "justifyContent", "alignItems", "gap",
       "position", "top", "right", "bottom", "left", "transform",
-      "objectFit", "opacity"
+      "objectFit", "opacity", "translate"
     ];
     var result = {};
     Object.keys(style || {}).forEach(function (key) {
