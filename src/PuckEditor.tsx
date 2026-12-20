@@ -11,11 +11,11 @@ import {
 const config: any = {
   categories: {
     structure: { title: "Estrutura", components: ["Section", "Columns", "Spacer", "Divider"] },
-    navigation: { title: "Navegação", components: ["SiteHeader", "SiteFooter"] },
+    navigation: { title: "Navegação", components: ["SiteHeader", "SiteFooter", "SocialLinks"] },
     typography: { title: "Textos", components: ["Heading", "Paragraph", "Eyebrow", "BulletList", "QuoteBlock", "FaqItem"] },
     media: { title: "Mídia", components: ["ImageBlock", "ImageGallery", "VideoEmbed"] },
     cards: { title: "Cards e destaques", components: ["InfoCard", "CalloutBanner"] },
-    actions: { title: "Ações", components: ["ButtonBlock"] }
+    actions: { title: "Ações", components: ["ButtonBlock", "WhatsAppButton"] }
   },
   root: {
     fields: {
@@ -193,7 +193,7 @@ const config: any = {
       },
       defaultProps: { phone: "5511999999999", message: "Olá! Gostaria de mais informações.", label: "Conversar pelo WhatsApp", background: "#25D366", color: "#ffffff", alignment: "center" },
       render: ({ phone, message, label, background, color, alignment }: any) => {
-        const digits = String(phone || "").replace(/\\D/g, "");
+        const digits = String(phone || "").replace(/\D/g, "");
         const href = digits ? "https://wa.me/" + digits + "?text=" + encodeURIComponent(message || "") : "https://wa.me/";
         return (
           <div style={{ display: "flex", justifyContent: alignment }}>
@@ -361,7 +361,7 @@ const config: any = {
       defaultProps: { links: "Instagram|https://instagram.com\nFacebook|https://facebook.com\nYouTube|https://youtube.com", color: "#263247", background: "transparent", alignment: "center" },
       render: ({ links, color, background, alignment }: any) => (
         <nav aria-label="Redes sociais" style={{ display: "flex", flexWrap: "wrap", justifyContent: alignment, gap: 10, padding: 8, background }}>
-          {String(links || "").split("\\n").filter(Boolean).map((line: string, index: number) => {
+          {String(links || "").split("\n").filter(Boolean).map((line: string, index: number) => {
             const [name, url] = line.split("|");
             return <a key={index} href={url || "#"} target="_blank" rel="noreferrer" style={{ color, textDecoration: "none", border: "1px solid currentColor", borderRadius: 999, padding: "8px 13px", fontSize: 12, fontWeight: 700 }}>{name}</a>;
           })}
@@ -612,6 +612,7 @@ export default function PuckEditor({ project, onBack, onSave }: PuckEditorProps)
   };
 
   const saveProjectName = () => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     const nextName = projectTitle.trim() || "Projeto sem nome";
     setProjectTitle(nextName);
     onSave({ ...project, name: nextName, data: latestData.current, updatedAt: new Date().toISOString() });
