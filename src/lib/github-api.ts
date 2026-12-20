@@ -200,3 +200,20 @@ export function saveGitHubProjectFile(site: GitHubSite, path: string, content: s
     }),
   });
 }
+
+export type GitHubProjectScan = {
+  tree: GitHubProjectTree;
+  scan: {
+    scannedTextFiles: number;
+    candidateTextFiles: number;
+    skippedTextFiles: number;
+    readErrors: string[];
+    scannedBytes: number;
+    contents: Record<string, string>;
+  };
+};
+
+export function scanGitHubProject(site: GitHubSite): Promise<GitHubProjectScan> {
+  const params = new URLSearchParams({ owner: site.owner, repo: site.repo, branch: site.branch });
+  return request(`scan?${params.toString()}`);
+}
