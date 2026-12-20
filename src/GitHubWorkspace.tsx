@@ -123,13 +123,29 @@ function randomToken(): string {
   return Array.from(bytes, (item) => item.toString(16).padStart(2, "0")).join("");
 }
 
-function editorUrl(site: GitHubSite, token: string): string {
+function editorUrl(site: GitHubSite, token: string, previewBypassSecret = ""): string {
   if (!site.previewUrl) return "";
   const url = new URL(site.previewUrl);
   url.searchParams.set("adailson-studio-edit", "1");
   url.searchParams.set("asToken", token);
   url.searchParams.set("studio-refresh", site.commitSha.slice(0, 8));
+  if (previewBypassSecret) {
+    // Vercel documents this URL-based automation bypass for browser contexts that cannot set request headers.
+    url.searchParams.set("x-vercel-protection-bypass", previewBypassSecret);
+    url.searchParams.set("x-vercel-set-bypass-cookie", "samesitenone");
+  } else {
+    url.searchParams.delete("x-vercel-protection-bypass");
+    url.searchParams.delete("x-vercel-set-bypass-cookie");
+  }
   return url.toString();
+}
+
+function readSessionPreviewBypass(siteId: string): string {
+  try {
+    return window.sessionStorage.getItem("adailson-studio-vercel-bypass:" + siteId) || "";
+  } catch {
+    return "";
+  }
 }
 
 function createDraft(element: SelectedElement): InspectorDraft {
@@ -421,6 +437,8 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
   const [error, setError] = useState("");
   const [previewVersion, setPreviewVersion] = useState(0);
   const [previewWidth, setPreviewWidth] = useState(1440);
+  const [previewBypassSecret, setPreviewBypassSecret] = useState(() => readSessionPreviewBypass(site.id));
+  const [previewBypassDraft, setPreviewBypassDraft] = useState(() => readSessionPreviewBypass(site.id));
   const [workspaceTab, setWorkspaceTab] = useState<"preview" | "files">("preview");
   const [projectTree, setProjectTree] = useState<GitHubProjectTree | null>(null);
   const [projectScan, setProjectScan] = useState<GitHubProjectScan["scan"] | null>(null);
@@ -541,7 +559,34 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
     }
   };
 
-  const previewLink = site.previewUrl ? editorUrl(site, tokenRef.current) : "";
+  const previewLink = site.previewUrl ? editorUrl(site, tokenRef.current, previewBypassSecret) : "";
+
+  const applyPreviewBypass = () => {
+    const value = previewBypassDraft.trim();
+    try {
+      if (value) window.sessionStorage.setItem("adailson-studio-vercel-bypass:" + site.id, value);
+      else window.sessionStorage.removeItem("adailson-studio-vercel-bypass:" + site.id);
+    } catch {
+      setError("O navegador não permitiu guardar o acesso temporário. Tente novamente nesta aba.");
+      return;
+    }
+    setPreviewBypassSecret(value);
+    setPreviewVersion((current) => current + 1);
+    setRuntimeReady(false);
+    setError("");
+  };
+
+  const clearPreviewBypass = () => {
+    setPreviewBypassDraft("");
+    setPreviewBypassSecret("");
+    try {
+      window.sessionStorage.removeItem("adailson-studio-vercel-bypass:" + site.id);
+    } catch {
+      // The secret also disappears when this editor tab/session is closed.
+    }
+    setPreviewVersion((current) => current + 1);
+    setRuntimeReady(false);
+  };
 
   const postToPreview = useCallback((message: Record<string, unknown>) => {
     const payload = { ...message, channel: "adailson-studio", token: tokenRef.current };
@@ -839,6 +884,29 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
 
           {workspaceTab === "preview" ? (
             <>
+              {previewLink && (
+                <div className="github-preview-access">
+                  <div className="github-preview-access-heading">
+                    <LockKeyhole size={14}/>
+                    <strong>Acesso à prévia protegida</strong>
+                    <span>{previewBypassSecret ? "Acesso aplicado nesta sessão" : "Necessário se a Vercel bloquear o iframe"}</span>
+                  </div>
+                  <div className="github-preview-access-controls">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={previewBypassDraft}
+                      onChange={(event) => setPreviewBypassDraft(event.target.value)}
+                      placeholder="Cole o Protection Bypass Secret deste projeto Vercel"
+                      aria-label="Protection Bypass Secret da Vercel"
+                    />
+                    <button onClick={applyPreviewBypass} disabled={!previewBypassDraft.trim()}>Aplicar acesso</button>
+                    {previewBypassSecret && <button className="github-preview-access-clear" onClick={clearPreviewBypass}>Limpar</button>}
+                  </div>
+                  <small>Crie em Vercel → projeto deste site → Settings → Deployment Protection → Protection Bypass for Automation → Add Secret. O segredo fica somente na sessão desta aba. A Vercel recomenda <code>x-vercel-set-bypass-cookie=samesitenone</code> para iframes.</small>
+                </div>
+              )}
               {previewLink ? (
                 <iframe
                   key={site.commitSha + "-" + previewVersion}
