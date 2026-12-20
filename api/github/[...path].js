@@ -289,8 +289,22 @@ async function createVercelPreviewDeployment(project, repository, branch, commit
   };
 }
 
-async function getVercelDeployment(deploymentId) {
+async function getVercelDeployment(deploymentId, expectedOwner, expectedRepo) {
   const deployment = await vercelRequest("/v13/deployments/" + safeSegment(deploymentId));
+  if (expectedOwner && expectedRepo) {
+    const projectId = deployment.projectId || deployment.project?.id;
+    if (!projectId) {
+      const error = new Error("Não foi possível validar a qual projeto Vercel pertence esta prévia.");
+      error.status = 403;
+      throw error;
+    }
+    const linkedProject = await vercelRequest("/v9/projects/" + safeSegment(projectId));
+    if (!sameGitHubRepo(linkedProject, expectedOwner, expectedRepo)) {
+      const error = new Error("Esta prévia não pertence ao repositório selecionado no Adailson Studio.");
+      error.status = 403;
+      throw error;
+    }
+  }
   const readyState = String(deployment.readyState || deployment.state || "").toUpperCase();
   const rawUrl = deployment.url || deployment.inspectorUrl;
   const url = rawUrl ? (String(rawUrl).startsWith("http") ? rawUrl : "https://" + rawUrl) : undefined;
@@ -519,7 +533,7 @@ async function importRepository(token, owner, repo) {
     assetDir,
     vercelProjectId: vercelProject.id,
     vercelProjectName: vercelProject.name,
-    vercelProjectUrl: "https://vercel.com/" + (process.env.VERCEL_TEAM_SLUG || "dashboard") + "/" + vercelProject.name,
+    vercelProjectUrl: "https://vercel.com/dashboard",
     vercelDeploymentId: preview.deploymentId,
     commitSha: commit.sha,
     htmlUrl: repository.html_url,
@@ -1040,7 +1054,12 @@ async function scanRepository(token, owner, repo, branch) {
     const expectedSha = url.searchParams.get("sha") || "";
     const deploymentId = url.searchParams.get("deploymentId") || "";
     if (deploymentId) {
-      const preview = await getVercelDeployment(deploymentId);
+      if (!owner || !repo) {
+        const error = new Error("Informe o repositório para validar a prévia.");
+        error.status = 400;
+        throw error;
+      }
+      const preview = await getVercelDeployment(deploymentId, owner, repo);
       return json(res, 200, preview);
     }
     if (!owner || !repo || !branch) {
