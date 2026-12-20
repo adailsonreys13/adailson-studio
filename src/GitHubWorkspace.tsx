@@ -514,7 +514,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
           <span className={runtimeReady ? "github-runtime-status ready" : "github-runtime-status"}><i />{runtimeReady ? "Inspetor conectado" : "Conectando inspetor"}</span>
           <button className="github-quiet-button" onClick={openPreviewInTab} disabled={!previewLink}><ExternalLink size={14} /> Abrir site</button>
           <button className="github-save-button" onClick={save} disabled={saving || !runtimeReady}><Save size={15} /> {saving ? "Salvando" : "Salvar no GitHub"}</button>
-          <button className="github-publish-button" onClick={() => void createPullRequest()} disabled={creatingPullRequest || waitingPreview}><Check size={15} /> {creatingPullRequest ? "Criando PR" : "Revisar e publicar"}</button>
+          <button className="github-publish-button" onClick={() => void createPullRequest()} disabled={creatingPullRequest}><Check size={15} /> {creatingPullRequest ? "Criando PR" : "Revisar e publicar"}</button>
         </div>
       </header>
 
@@ -592,7 +592,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
             {error && <div className="github-error small"><CircleAlert size={14} />{error}</div>}
             {saveMessage && <div className="github-save-message"><Check size={14} />{saveMessage}</div>}
             <button className="github-save-button full" onClick={save} disabled={saving || !runtimeReady}><Save size={15} /> Salvar alterações no GitHub</button>
-            <button className="github-publish-button full" onClick={() => void createPullRequest()} disabled={creatingPullRequest || waitingPreview}><Check size={15} /> Criar PR para produção</button>
+            <button className="github-publish-button full" onClick={() => void createPullRequest()} disabled={creatingPullRequest}><Check size={15} /> Criar PR para produção</button>
           </div>
         </aside>
 
