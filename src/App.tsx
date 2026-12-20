@@ -213,7 +213,7 @@ function App() {
 
         <div className="home-note">
           <div className="note-icon"><Sparkles size={18} /></div>
-          <div><strong>Seus projetos ficam organizados em um só lugar.</strong><p>O salvamento é feito no armazenamento local deste navegador. Exporte backups JSON regularmente para não perder seus trabalhos ao trocar de dispositivo ou limpar os dados do navegador.</p></div>
+          <div><strong>GitHub para os arquivos. Vercel para visualizar.</strong><p>Esse será o fluxo oficial: conectar o repositório, editar os arquivos e conferir a prévia gerada pela Vercel. A integração autenticada ainda está em desenvolvimento; por enquanto, seus rascunhos ficam neste navegador e podem ser exportados em JSON.</p></div>
         </div>
         <div className="feature-strip">
           <div><LayoutTemplate size={17} /><span><strong>Editor visual</strong><small>Blocos prontos para personalizar</small></span></div>
