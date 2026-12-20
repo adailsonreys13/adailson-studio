@@ -47,10 +47,23 @@ Cadastre estas variáveis somente em **Vercel → Project Settings → Environme
 - `GITHUB_CLIENT_ID`: Client ID da OAuth App.
 - `GITHUB_CLIENT_SECRET`: Client Secret da OAuth App.
 - `SESSION_SECRET`: string aleatória com pelo menos 32 caracteres.
+- `VERCEL_TOKEN`: Access Token da Vercel com permissão para listar/criar projetos e criar/consultar deployments. Obrigatório para provisionamento automático.
+- `VERCEL_TEAM_ID`: opcional. ID da equipe Vercel quando o token deve operar em uma equipe específica; omita para usar o escopo padrão do token.
 
-Gere `SESSION_SECRET` com `openssl rand -hex 32`. Nunca faça commit dos segredos. O OAuth solicita o escopo `repo`, que concede acesso amplo aos repositórios autorizados pela conta.
+Gere `SESSION_SECRET` com `openssl rand -hex 32`. Crie o `VERCEL_TOKEN` em [Vercel Account Tokens](https://vercel.com/account/tokens). Nunca faça commit desses segredos. O OAuth do GitHub solicita o escopo `repo`, que concede acesso amplo aos repositórios autorizados pela conta.
 
-Depois de alterar variáveis de ambiente, faça um novo deploy de produção.
+### Provisionamento automático da Vercel
+
+Ao importar um repositório pelo Studio, o backend:
+1. Procura um projeto Vercel já vinculado ao repositório.
+2. Se não existir, cria um projeto Vercel via `POST /v11/projects`, conectando o GitHub repo.
+3. Cria uma implantação de Preview da branch de edição via `POST /v13/deployments` com o SHA do commit.
+4. Consulta o estado do deployment até que a URL esteja pronta.
+5. Repete a criação de uma prévia a cada novo commit de edição.
+
+A conexão GitHub da Vercel precisa ter acesso ao repositório. O token é usado somente no backend, nunca é enviado ao navegador. A criação automática usa a equipe padrão do token ou `VERCEL_TEAM_ID`, se configurado.
+
+Depois de cadastrar ou alterar variáveis de ambiente, faça um novo deploy de produção do Adailson Studio.
 
 ## Desenvolvimento
 
