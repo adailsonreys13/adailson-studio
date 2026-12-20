@@ -438,3 +438,8 @@ ul[data-bullet-list] li::marker{color:var(--bullet-color,#78b936)}
 .github-asset-preview>div span{color:#8c9bb0}
 .github-asset-preview>div a{display:inline-flex;align-items:center;gap:5px;color:#c4ed9a;text-decoration:none}
 .github-file-sidebar-heading button:hover{border-color:#8cae5d;color:#c9f19c}
+
+
+.github-scan-status{min-height:28px;display:flex;align-items:center;gap:7px;margin:0 10px 8px;padding:6px 8px;border:1px solid #384a32;border-radius:7px;background:#192419;color:#c3e69e;font-size:8px;line-height:1.5}
+.github-scan-status svg{flex-shrink:0}
+.github-file-search input::placeholder{color:#718096}
