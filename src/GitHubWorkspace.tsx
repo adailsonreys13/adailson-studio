@@ -1,0 +1,644 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft, Check, ChevronRight, CircleAlert, ExternalLink, Eye, FileCode2,
+  Github, Globe, Image as ImageIcon, LoaderCircle, LogOut, Monitor, Move,
+  RefreshCw, Save, Search, Smartphone, Tablet, Type, Upload, X,
+} from "lucide-react";
+import {
+  createGitHubPullRequest,
+  getGitHubPreview,
+  getGitHubRepositories,
+  getGitHubStatus,
+  importGitHubRepository,
+  logoutGitHub,
+  saveGitHubOverrides,
+  startGitHubLogin,
+} from "./lib/github-api";
+import type {
+  GitHubRepository,
+  GitHubSession,
+  GitHubSite,
+  RemotePreview,
+  VisualOverride,
+} from "./lib/github-api";
+
+const STORAGE_KEY = "adailson-studio-github-sites-v1";
+
+type SelectedElement = {
+  selector: string;
+  tag: string;
+  text: string;
+  canEditText: boolean;
+  src: string;
+  alt: string;
+  href: string;
+  styles: Record<string, string>;
+};
+
+type InspectorDraft = {
+  text: string;
+  src: string;
+  alt: string;
+  href: string;
+  width: string;
+  height: string;
+  fontSize: string;
+  color: string;
+  backgroundColor: string;
+  paddingTop: string;
+  paddingBottom: string;
+  marginTop: string;
+  marginBottom: string;
+  borderRadius: string;
+  moveX: number;
+  moveY: number;
+};
+
+type Props = { open: boolean; onClose: () => void };
+
+function loadSites(): GitHubSite[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSites(sites: GitHubSite[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sites));
+  } catch (error) {
+    console.error("Não foi possível salvar os repositórios conectados neste navegador.", error);
+  }
+}
+
+function colorHex(value: string): string {
+  if (!value) return "#ffffff";
+  if (value.startsWith("#") && /^#[0-9a-f]{6}$/i.test(value)) return value;
+  const match = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+  if (!match) return "#ffffff";
+  return "#" + match.slice(1, 4).map((part) => Number(part).toString(16).padStart(2, "0")).join("");
+}
+
+function cssNumber(value: string | undefined): number {
+  const parsed = Number.parseFloat(value || "0");
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function randomToken(): string {
+  const bytes = new Uint8Array(24);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (item) => item.toString(16).padStart(2, "0")).join("");
+}
+
+function editorUrl(site: GitHubSite, token: string): string {
+  if (!site.previewUrl) return "";
+  const url = new URL(site.previewUrl);
+  url.searchParams.set("adailson-studio-edit", "1");
+  url.searchParams.set("asToken", token);
+  url.searchParams.set("studio-refresh", site.commitSha.slice(0, 8));
+  return url.toString();
+}
+
+function createDraft(element: SelectedElement): InspectorDraft {
+  return {
+    text: element.text || "",
+    src: element.src || "",
+    alt: element.alt || "",
+    href: element.href || "",
+    width: element.styles.width || "",
+    height: element.styles.height || "",
+    fontSize: element.styles.fontSize || "",
+    color: colorHex(element.styles.color || ""),
+    backgroundColor: colorHex(element.styles.backgroundColor || ""),
+    paddingTop: element.styles.paddingTop || "",
+    paddingBottom: element.styles.paddingBottom || "",
+    marginTop: element.styles.marginTop || "",
+    marginBottom: element.styles.marginBottom || "",
+    borderRadius: element.styles.borderRadius || "",
+    moveX: 0,
+    moveY: 0,
+  };
+}
+
+export default function GitHubWorkspace({ open, onClose }: Props) {
+  const [session, setSession] = useState<GitHubSession>({ connected: false });
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [repositories, setRepositories] = useState<GitHubRepository[]>([]);
+  const [loadingRepositories, setLoadingRepositories] = useState(false);
+  const [sites, setSites] = useState<GitHubSite[]>(loadSites);
+  const [search, setSearch] = useState("");
+  const [activeSite, setActiveSite] = useState<GitHubSite | null>(null);
+  const [busyRepo, setBusyRepo] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => persistSites(sites), [sites]);
+
+  const refreshSession = useCallback(async () => {
+    setCheckingSession(true);
+    setError("");
+    try {
+      const result = await getGitHubStatus();
+      setSession(result);
+      if (result.connected) {
+        setLoadingRepositories(true);
+        const repoResult = await getGitHubRepositories();
+        setRepositories(repoResult.repositories);
+      }
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível verificar o GitHub.");
+    } finally {
+      setLoadingRepositories(false);
+      setCheckingSession(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) void refreshSession();
+  }, [open, refreshSession]);
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const githubState = query.get("github");
+    if (githubState) {
+      setMessage(githubState === "connected"
+        ? "GitHub conectado. Escolha um repositório para importar."
+        : "A conexão com o GitHub não foi concluída. Tente novamente.");
+      query.delete("github");
+      const cleaned = window.location.pathname + (query.toString() ? "?" + query.toString() : "") + window.location.hash;
+      window.history.replaceState({}, "", cleaned);
+    }
+  }, []);
+
+  const filteredRepositories = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase("pt-BR");
+    if (!term) return repositories;
+    return repositories.filter((repo) =>
+      repo.fullName.toLocaleLowerCase("pt-BR").includes(term) ||
+      (repo.description || "").toLocaleLowerCase("pt-BR").includes(term),
+    );
+  }, [repositories, search]);
+
+  const connectRepository = async (repo: GitHubRepository) => {
+    setBusyRepo(repo.fullName);
+    setError("");
+    setMessage("");
+    try {
+      const result = await importGitHubRepository(repo.owner, repo.name);
+      const site: GitHubSite = {
+        id: `${repo.id}-${result.branch}`,
+        owner: result.owner,
+        repo: result.repo,
+        fullName: result.fullName,
+        defaultBranch: result.defaultBranch,
+        branch: result.branch,
+        indexPath: result.indexPath,
+        htmlUrl: result.htmlUrl,
+        private: result.private,
+        commitSha: result.commitSha,
+        previewUrl: result.preview.ready ? result.preview.url || null : null,
+        previewCommitSha: result.preview.ready ? result.preview.commitSha : undefined,
+        createdAt: new Date().toISOString(),
+      };
+      setSites((current) => [site, ...current.filter((item) => item.id !== site.id)]);
+      setActiveSite(site);
+      setMessage("Repositório importado. A branch de edição foi criada sem alterar a branch principal.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível importar o repositório.");
+    } finally {
+      setBusyRepo("");
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logoutGitHub();
+      setSession({ connected: false });
+      setRepositories([]);
+      setMessage("Conta GitHub desconectada deste navegador.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível desconectar.");
+    }
+  };
+
+  const updateSite = (updated: GitHubSite) => {
+    setSites((current) => current.map((site) => site.id === updated.id ? updated : site));
+    setActiveSite(updated);
+  };
+
+  if (!open) return null;
+
+  if (activeSite) {
+    return (
+      <GitHubSiteEditor
+        site={activeSite}
+        onBack={() => setActiveSite(null)}
+        onUpdate={updateSite}
+      />
+    );
+  }
+
+  return (
+    <div className="github-workspace-overlay">
+      <main className="github-workspace">
+        <header className="github-workspace-header">
+          <button className="github-back-button" onClick={onClose}><ArrowLeft size={17} /> Voltar ao Studio</button>
+          <div className="github-workspace-brand"><span><Github size={19} /></span><strong>Conectar ao GitHub</strong></div>
+          <button className="github-close-button" onClick={onClose} aria-label="Fechar"><X size={19} /></button>
+        </header>
+
+        <section className="github-workspace-content">
+          <div className="github-workspace-intro">
+            <div className="eyebrow"><Github size={14} /> CÓDIGO E ARQUIVOS NO GITHUB</div>
+            <h1>Traga seu site para<br /><span>o editor visual.</span></h1>
+            <p>Conecte um repositório. O Studio cria uma branch de edição e a Vercel disponibiliza uma prévia isolada.</p>
+          </div>
+
+          {message && <div className="github-notice"><Check size={16} />{message}</div>}
+          {error && <div className="github-error"><CircleAlert size={16} />{error}</div>}
+
+          {checkingSession ? (
+            <div className="github-loading"><LoaderCircle className="spin" size={22} /> Verificando conexão com GitHub…</div>
+          ) : !session.connected ? (
+            <section className="github-connect-card">
+              <div className="github-connect-icon"><Github size={26} /></div>
+              <div>
+                <h2>Conecte sua conta GitHub</h2>
+                <p>O acesso será autorizado pelo próprio GitHub. O Studio só poderá acessar os repositórios permitidos pela sua autorização.</p>
+              </div>
+              <button className="github-primary-button" onClick={startGitHubLogin}><Github size={16} /> Conectar GitHub</button>
+              <small>Requer configurar uma GitHub OAuth App e as variáveis seguras na Vercel.</small>
+            </section>
+          ) : (
+            <>
+              <div className="github-account-row">
+                <div className="github-user">
+                  {session.user?.avatarUrl ? <img src={session.user.avatarUrl} alt="" /> : <Github size={20} />}
+                  <div><strong>@{session.user?.login}</strong><span>Conta conectada</span></div>
+                </div>
+                <button className="github-quiet-button" onClick={() => void handleLogout()}><LogOut size={14} /> Desconectar</button>
+              </div>
+
+              {sites.length > 0 && (
+                <section className="github-linked-sites">
+                  <div className="github-section-heading"><div><h2>Sites conectados</h2><p>Continue editando uma branch já criada.</p></div><span>{sites.length} site(s)</span></div>
+                  <div className="github-linked-grid">
+                    {sites.map((site) => (
+                      <article className="github-linked-card" key={site.id}>
+                        <div className="github-linked-icon"><Globe size={19} /></div>
+                        <div className="github-linked-info"><strong>{site.fullName}</strong><span>Branch: {site.branch}</span><small>{site.previewUrl ? "Prévia disponível" : "Aguardando primeira prévia"}</small></div>
+                        <button className="github-primary-button compact" onClick={() => setActiveSite(site)}>Abrir editor <ChevronRight size={15} /></button>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <section className="github-repository-section">
+                <div className="github-section-heading"><div><h2>Seus repositórios</h2><p>Escolha o código do site que deseja editar.</p></div><span>{repositories.length} encontrado(s)</span></div>
+                <label className="github-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por nome ou descrição…" /></label>
+                {loadingRepositories ? (
+                  <div className="github-loading"><LoaderCircle className="spin" size={20} /> Carregando repositórios…</div>
+                ) : (
+                  <div className="github-repository-list">
+                    {filteredRepositories.map((repo) => (
+                      <article className="github-repository-row" key={repo.id}>
+                        <span className="github-repository-icon"><Github size={19} /></span>
+                        <div className="github-repository-info">
+                          <strong>{repo.fullName}</strong>
+                          <span>{repo.description || "Sem descrição"}</span>
+                          <small>{repo.private ? "Privado" : "Público"} · {repo.language || "Linguagem não identificada"} · branch {repo.defaultBranch}</small>
+                        </div>
+                        {!repo.canWrite ? (
+                          <span className="github-readonly-label">Somente leitura</span>
+                        ) : (
+                          <button className="github-import-button" disabled={busyRepo !== ""} onClick={() => void connectRepository(repo)}>
+                            {busyRepo === repo.fullName ? <><LoaderCircle className="spin" size={15} /> Importando</> : <><Upload size={15} /> Importar</>}
+                          </button>
+                        )}
+                      </article>
+                    ))}
+                    {!filteredRepositories.length && <div className="github-empty">Nenhum repositório corresponde à busca.</div>}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          <div className="github-flow-note">
+            <div><Github size={18} /><strong>GitHub</strong><span>arquivos e versões</span></div>
+            <ChevronRight size={16} />
+            <div><FileCode2 size={18} /><strong>Studio</strong><span>edição visual</span></div>
+            <ChevronRight size={16} />
+            <div><Globe size={18} /><strong>Vercel</strong><span>pré-visualização</span></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function GitHubSiteEditor({ site, onBack, onUpdate }: {
+  site: GitHubSite;
+  onBack: () => void;
+  onUpdate: (site: GitHubSite) => void;
+}) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const popupRef = useRef<Window | null>(null);
+  const tokenRef = useRef<string>(randomToken());
+  const [selected, setSelected] = useState<SelectedElement | null>(null);
+  const [draft, setDraft] = useState<InspectorDraft | null>(null);
+  const [runtimeReady, setRuntimeReady] = useState(false);
+  const [preview, setPreview] = useState<RemotePreview | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [creatingPullRequest, setCreatingPullRequest] = useState(false);
+  const [waitingPreview, setWaitingPreview] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [error, setError] = useState("");
+  const [previewVersion, setPreviewVersion] = useState(0);
+
+  const previewLink = site.previewUrl ? editorUrl(site, tokenRef.current) : "";
+
+  const postToPreview = useCallback((message: Record<string, unknown>) => {
+    const payload = { ...message, channel: "adailson-studio", token: tokenRef.current };
+    iframeRef.current?.contentWindow?.postMessage(payload, "*");
+    if (popupRef.current && !popupRef.current.closed) popupRef.current.postMessage(payload, "*");
+  }, []);
+
+  useEffect(() => {
+    if (site.previewUrl && site.previewCommitSha === site.commitSha) {
+      setPreview({ ready: true, url: site.previewUrl, state: "success", commitSha: site.commitSha });
+      return;
+    }
+    let stopped = false;
+    let timer: number | undefined;
+    const check = async () => {
+      try {
+        const result = await getGitHubPreview(site, site.commitSha);
+        if (stopped) return;
+        setPreview(result);
+        if (result.ready && result.url && result.commitSha === site.commitSha) {
+          onUpdate({ ...site, previewUrl: result.url, previewCommitSha: result.commitSha });
+          setWaitingPreview(false);
+          return;
+        }
+      } catch (requestError) {
+        if (!stopped) setError(requestError instanceof Error ? requestError.message : "Não foi possível consultar a prévia.");
+      }
+      if (!stopped) timer = window.setTimeout(check, 6000);
+    };
+    setWaitingPreview(true);
+    void check();
+    return () => {
+      stopped = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [site.id, site.branch, site.commitSha, site.previewUrl, site.previewCommitSha, onUpdate]);
+
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      const message = event.data;
+      const validSource = event.source === iframeRef.current?.contentWindow || event.source === popupRef.current;
+      if (!validSource || !message || message.channel !== "adailson-studio" || message.token !== tokenRef.current) return;
+
+      if (message.type === "RUNTIME_CONNECTED" || message.type === "RUNTIME_READY") {
+        setRuntimeReady(true);
+      }
+      if (message.type === "ELEMENT_SELECTED" && message.element) {
+        const element = message.element as SelectedElement;
+        setSelected(element);
+        setDraft(createDraft(element));
+      }
+      if (message.type === "EXPORT_RESULT" && Array.isArray(message.overrides)) {
+        void persistChanges(message.overrides as VisualOverride[]);
+      }
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [site]);
+
+  const persistChanges = async (overrides: VisualOverride[]) => {
+    setSaving(true);
+    setError("");
+    setSaveMessage("Enviando alterações ao GitHub…");
+    try {
+      const result = await saveGitHubOverrides(site, overrides);
+      const updated: GitHubSite = {
+        ...site,
+        commitSha: result.commitSha,
+        previewUrl: null,
+        previewCommitSha: undefined,
+      };
+      onUpdate(updated);
+      setPreview(result.preview);
+      setRuntimeReady(false);
+      setWaitingPreview(true);
+      setSaveMessage("Commit criado. Aguardando a nova prévia da Vercel…");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível salvar no GitHub.");
+      setSaveMessage("");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const applyPatch = (patch: Record<string, unknown>) => {
+    if (!selected) return;
+    postToPreview({ action: "APPLY", selector: selected.selector, patch });
+    setDraft((current) => current ? {
+      ...current,
+      ...(typeof patch.text === "string" ? { text: patch.text } : {}),
+      ...(typeof patch.src === "string" ? { src: patch.src } : {}),
+      ...(typeof patch.alt === "string" ? { alt: patch.alt } : {}),
+      ...(typeof patch.href === "string" ? { href: patch.href } : {}),
+    } : current);
+  };
+
+  const changeStyle = (key: string, value: string) => {
+    if (!draft) return;
+    setDraft((current) => current ? { ...current, [key]: value } : current);
+    applyPatch({ style: { [key]: value } });
+  };
+
+  const changeText = (value: string) => {
+    if (!draft) return;
+    setDraft((current) => current ? { ...current, text: value } : current);
+    applyPatch({ text: value });
+  };
+
+  const changeAttribute = (key: "src" | "alt" | "href", value: string) => {
+    if (!draft) return;
+    setDraft((current) => current ? { ...current, [key]: value } : current);
+    applyPatch({ [key]: value });
+  };
+
+  const openPreviewInTab = () => {
+    if (!previewLink) return;
+    const popup = window.open(previewLink, "_blank");
+    if (popup) popupRef.current = popup;
+    else setError("O navegador bloqueou a nova janela. Libere pop-ups para este site.");
+  };
+
+  const save = () => {
+    if (!runtimeReady) {
+      setError("O inspetor ainda não se conectou à prévia. Aguarde o site carregar ou abra a prévia em uma nova aba.");
+      return;
+    }
+    setSaving(true);
+    setSaveMessage("Preparando alterações…");
+    postToPreview({ action: "EXPORT" });
+  };
+
+  const createPullRequest = async () => {
+    setCreatingPullRequest(true);
+    setError("");
+    try {
+      const result = await createGitHubPullRequest(site);
+      window.open(result.htmlUrl, "_blank", "noopener,noreferrer");
+      setSaveMessage(result.existing ? "Pull request existente aberto no GitHub." : "Pull request criado. Revise antes de integrar.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Não foi possível criar o pull request.");
+    } finally {
+      setCreatingPullRequest(false);
+    }
+  };
+
+  return (
+    <div className="github-site-editor">
+      <header className="github-site-header">
+        <button className="github-back-button" onClick={onBack}><ArrowLeft size={17} /> Repositórios</button>
+        <div className="github-site-title">
+          <Github size={17} />
+          <div><strong>{site.fullName}</strong><span>{site.branch}</span></div>
+        </div>
+        <div className="github-site-actions">
+          <span className={runtimeReady ? "github-runtime-status ready" : "github-runtime-status"}><i />{runtimeReady ? "Inspetor conectado" : "Conectando inspetor"}</span>
+          <button className="github-quiet-button" onClick={openPreviewInTab} disabled={!previewLink}><ExternalLink size={14} /> Abrir site</button>
+          <button className="github-save-button" onClick={save} disabled={saving || !runtimeReady}><Save size={15} /> {saving ? "Salvando" : "Salvar no GitHub"}</button>
+          <button className="github-publish-button" onClick={() => void createPullRequest()} disabled={creatingPullRequest || waitingPreview}><Check size={15} /> {creatingPullRequest ? "Criando PR" : "Revisar e publicar"}</button>
+        </div>
+      </header>
+
+      <div className="github-editor-main">
+        <aside className="github-inspector">
+          <div className="github-inspector-heading"><div><span>EDITOR VISUAL</span><h2>Propriedades</h2></div><button onClick={() => { setSelected(null); setDraft(null); postToPreview({ action: "CLEAR_SELECTION" }); }} aria-label="Limpar seleção"><X size={15} /></button></div>
+
+          {!selected || !draft ? (
+            <div className="github-inspector-empty">
+              <MousePointerIcon />
+              <h3>Selecione um elemento</h3>
+              <p>Clique em um título, imagem, botão ou seção na prévia do site para editar suas propriedades.</p>
+            </div>
+          ) : (
+            <>
+              <div className="github-selected-info"><span className="github-tag-icon"><Type size={15} /></span><div><strong>{selected.tag}</strong><small>{selected.selector}</small></div></div>
+
+              {selected.canEditText && (
+                <div className="github-field-group">
+                  <label>Conteúdo do texto</label>
+                  <textarea rows={4} value={draft.text} onChange={(event) => changeText(event.target.value)} />
+                </div>
+              )}
+
+              {selected.tag === "img" && (
+                <>
+                  <div className="github-field-group"><label>URL da imagem</label><input value={draft.src} onChange={(event) => changeAttribute("src", event.target.value)} /></div>
+                  <div className="github-field-group"><label>Texto alternativo</label><input value={draft.alt} onChange={(event) => changeAttribute("alt", event.target.value)} /></div>
+                </>
+              )}
+
+              {selected.tag === "a" && (
+                <div className="github-field-group"><label>Destino do link</label><input value={draft.href} onChange={(event) => changeAttribute("href", event.target.value)} /></div>
+              )}
+
+              <div className="github-field-separator">DIMENSÕES</div>
+              <div className="github-field-grid">
+                <div className="github-field-group"><label>Largura</label><input value={draft.width} placeholder="auto / 100% / 300px" onChange={(event) => changeStyle("width", event.target.value)} /></div>
+                <div className="github-field-group"><label>Altura</label><input value={draft.height} placeholder="auto / 300px" onChange={(event) => changeStyle("height", event.target.value)} /></div>
+                <div className="github-field-group"><label>Fonte</label><input value={draft.fontSize} placeholder="16px" onChange={(event) => changeStyle("fontSize", event.target.value)} /></div>
+                <div className="github-field-group"><label>Arredondamento</label><input value={draft.borderRadius} placeholder="0px" onChange={(event) => changeStyle("borderRadius", event.target.value)} /></div>
+              </div>
+
+              <div className="github-field-separator">ESPAÇAMENTO</div>
+              <div className="github-field-grid">
+                <div className="github-field-group"><label>Margem superior</label><input value={draft.marginTop} onChange={(event) => changeStyle("marginTop", event.target.value)} /></div>
+                <div className="github-field-group"><label>Margem inferior</label><input value={draft.marginBottom} onChange={(event) => changeStyle("marginBottom", event.target.value)} /></div>
+                <div className="github-field-group"><label>Padding superior</label><input value={draft.paddingTop} onChange={(event) => changeStyle("paddingTop", event.target.value)} /></div>
+                <div className="github-field-group"><label>Padding inferior</label><input value={draft.paddingBottom} onChange={(event) => changeStyle("paddingBottom", event.target.value)} /></div>
+              </div>
+
+              <div className="github-field-separator">CORES</div>
+              <div className="github-color-row">
+                <label><span>Texto</span><input type="color" value={draft.color} onChange={(event) => changeStyle("color", event.target.value)} /></label>
+                <label><span>Fundo</span><input type="color" value={draft.backgroundColor} onChange={(event) => changeStyle("backgroundColor", event.target.value)} /></label>
+              </div>
+
+              <div className="github-field-separator">POSICIONAMENTO</div>
+              <div className="github-move-controls">
+                <div><label><Move size={13} /> Horizontal</label><input type="range" min="-200" max="200" value={draft.moveX} onChange={(event) => {
+                  const moveX = Number(event.target.value);
+                  setDraft((current) => current ? { ...current, moveX } : current);
+                  changeStyle("translate", moveX + "px " + draft.moveY + "px");
+                }} /><strong>{draft.moveX}px</strong></div>
+                <div><label><Move size={13} /> Vertical</label><input type="range" min="-200" max="200" value={draft.moveY} onChange={(event) => {
+                  const moveY = Number(event.target.value);
+                  setDraft((current) => current ? { ...current, moveY } : current);
+                  changeStyle("translate", draft.moveX + "px " + moveY + "px");
+                }} /><strong>{draft.moveY}px</strong></div>
+              </div>
+            </>
+          )}
+
+          <div className="github-inspector-footer">
+            {error && <div className="github-error small"><CircleAlert size={14} />{error}</div>}
+            {saveMessage && <div className="github-save-message"><Check size={14} />{saveMessage}</div>}
+            <button className="github-save-button full" onClick={save} disabled={saving || !runtimeReady}><Save size={15} /> Salvar alterações no GitHub</button>
+            <button className="github-publish-button full" onClick={() => void createPullRequest()} disabled={creatingPullRequest || waitingPreview}><Check size={15} /> Criar PR para produção</button>
+          </div>
+        </aside>
+
+        <section className="github-preview-area">
+          <div className="github-preview-toolbar">
+            <div><span className="preview-live-dot" /> PRÉ-VISUALIZAÇÃO DA VERCEL <small>{site.previewUrl ? new URL(site.previewUrl).host : "aguardando deploy"}</small></div>
+            <div className="github-preview-devices"><button className="active" title="Desktop"><Monitor size={15} /></button><button title="Tablet"><Tablet size={15} /></button><button title="Celular"><Smartphone size={15} /></button><button title="Atualizar prévia" onClick={() => setPreviewVersion((value) => value + 1)}><RefreshCw size={14} /></button></div>
+          </div>
+
+          {previewLink ? (
+            <iframe
+              key={site.commitSha + "-" + previewVersion}
+              ref={iframeRef}
+              className="github-preview-iframe"
+              src={previewLink}
+              title={"Prévia de " + site.fullName}
+              allow="clipboard-read; clipboard-write"
+              onLoad={() => setRuntimeReady(false)}
+            />
+          ) : (
+            <div className="github-preview-waiting">
+              <span className="github-preview-spinner"><LoaderCircle size={28} /></span>
+              <h2>{waitingPreview ? "Preparando sua prévia" : "Aguardando implantação"}</h2>
+              <p>{preview?.description || "A Vercel precisa concluir a primeira compilação da branch de edição antes de abrir o site aqui."}</p>
+              <a href={"https://github.com/" + site.fullName + "/tree/" + encodeURIComponent(site.branch)} target="_blank" rel="noreferrer">Ver arquivos desta branch <ExternalLink size={13} /></a>
+              <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Abrir painel da Vercel <ExternalLink size={13} /></a>
+            </div>
+          )}
+
+          {previewLink && !runtimeReady && (
+            <div className="github-preview-overlay-status"><LoaderCircle className="spin" size={14} /> Aguardando o inspetor carregar na página…</div>
+          )}
+        </section>
+      </div>
+
+      <footer className="github-editor-footer">
+        <span><Github size={13} /> Código versionado na branch <strong>{site.branch}</strong></span>
+        <span>Produção protegida: nenhuma alteração é enviada diretamente para {site.defaultBranch}.</span>
+      </footer>
+    </div>
+  );
+}
+
+function MousePointerIcon() {
+  return <span className="github-inspector-pointer"><Move size={22} /></span>;
+}
