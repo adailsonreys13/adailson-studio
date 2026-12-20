@@ -166,7 +166,9 @@ export type GitHubFileContent = {
   name: string;
   size: number;
   sha: string;
-  content: string;
+  content?: string;
+  binary?: boolean;
+  dataUrl?: string;
   kind: string;
   htmlUrl: string;
 };
