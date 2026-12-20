@@ -74,3 +74,15 @@ npm run build
 ```
 
 As rotas GitHub são funções serverless da Vercel em `api/github/[...path].js`. Para testar a API localmente, use `vercel dev`.
+
+## Prévia protegida dentro do iframe
+
+Novos projetos Vercel normalmente usam Vercel Authentication para proteger URLs de Preview. A tela de login não pode ser concluída dentro de um iframe, portanto o Studio oferece um campo de **Protection Bypass for Automation**.
+
+No projeto Vercel do site que está sendo editado:
+1. Abra **Settings → Deployment Protection**.
+2. Em **Protection Bypass for Automation**, crie um secret com o nome `Adailson Studio Preview`.
+3. Copie o secret gerado.
+4. Cole no campo **Acesso à prévia protegida** do editor e clique em **Aplicar acesso**.
+
+O Studio adiciona os parâmetros `x-vercel-protection-bypass` e `x-vercel-set-bypass-cookie=samesitenone` ao endereço de preview. O valor fica em `sessionStorage` apenas durante a sessão da aba, não é salvo no GitHub nem no banco de dados do Studio. Como a Vercel documenta o método por query string para clientes que não conseguem adicionar headers (como um iframe), o segredo também fica visível no URL da prévia e para o JavaScript executado pelo site editado. Use apenas em repositórios/sites sob seu controle e revogue o secret nas configurações do projeto Vercel quando não precisar mais dele. A proteção global do projeto não é desativada.
