@@ -7,7 +7,7 @@ import {
 import {
   createGitHubPullRequest,
   getGitHubPreview,
-  getGitHubProjectTree,
+  scanGitHubProject,
   readGitHubProjectFile,
   saveGitHubProjectFile,
   getGitHubRepositories,
@@ -21,6 +21,7 @@ import type {
   GitHubRepository,
   GitHubProjectFile,
   GitHubProjectTree,
+  GitHubProjectScan,
   GitHubFileContent,
   GitHubSession,
   GitHubSite,
@@ -406,6 +407,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
   const [previewWidth, setPreviewWidth] = useState(1440);
   const [workspaceTab, setWorkspaceTab] = useState<"preview" | "files">("preview");
   const [projectTree, setProjectTree] = useState<GitHubProjectTree | null>(null);
+  const [projectScan, setProjectScan] = useState<GitHubProjectScan["scan"] | null>(null);
   const [loadingTree, setLoadingTree] = useState(false);
   const [treeVersion, setTreeVersion] = useState(0);
   const [fileSearch, setFileSearch] = useState("");
@@ -421,9 +423,16 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
   useEffect(() => {
     let cancelled = false;
     setLoadingTree(true);
-    getGitHubProjectTree(site)
-      .then((tree) => { if (!cancelled) setProjectTree(tree); })
-      .catch((requestError) => { if (!cancelled) setFileError(requestError instanceof Error ? requestError.message : "Não foi possível ler a estrutura do repositório."); })
+    setFileError("");
+    scanGitHubProject(site)
+      .then((result) => {
+        if (cancelled) return;
+        setProjectTree(result.tree);
+        setProjectScan(result.scan);
+      })
+      .catch((requestError) => {
+        if (!cancelled) setFileError(requestError instanceof Error ? requestError.message : "Não foi possível ler os arquivos do repositório.");
+      })
       .finally(() => { if (!cancelled) setLoadingTree(false); });
     return () => { cancelled = true; };
   }, [site.owner, site.repo, site.branch, site.commitSha, treeVersion]);
@@ -431,13 +440,17 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
   const groupedFiles = useMemo(() => {
     const files = projectTree?.files || [];
     const searchTerm = fileSearch.trim().toLocaleLowerCase("pt-BR");
-    const filtered = files.filter((file) => !searchTerm || file.path.toLocaleLowerCase("pt-BR").includes(searchTerm));
+    const filtered = files.filter((file) => {
+      if (!searchTerm) return true;
+      if (file.path.toLocaleLowerCase("pt-BR").includes(searchTerm)) return true;
+      return (projectScan?.contents[file.path] || "").toLocaleLowerCase("pt-BR").includes(searchTerm);
+    });
     const groups: Record<string, GitHubProjectFile[]> = {};
     for (const file of filtered) {
       (groups[file.kind] ||= []).push(file);
     }
     return groups;
-  }, [projectTree, fileSearch]);
+  }, [projectTree, fileSearch, projectScan]);
 
   const openProjectFile = async (file: GitHubProjectFile) => {
     setActiveFile(file);
@@ -455,9 +468,24 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
     }
     setLoadingFile(true);
     try {
-      const result = await readGitHubProjectFile(site, file.path);
-      setFileContent(result);
-      setFileDraft(result.content || "");
+      const scannedText = projectScan?.contents[file.path];
+      if (typeof scannedText === "string") {
+        setFileContent({
+          path: file.path,
+          name: file.name,
+          size: file.size,
+          sha: file.sha,
+          content: scannedText,
+          binary: false,
+          kind: file.kind,
+          htmlUrl: "https://github.com/" + site.fullName + "/blob/" + site.branch.split("/").map(encodeURIComponent).join("/") + "/" + file.path.split("/").map(encodeURIComponent).join("/"),
+        });
+        setFileDraft(scannedText);
+      } else {
+        const result = await readGitHubProjectFile(site, file.path);
+        setFileContent(result);
+        setFileDraft(result.content || "");
+      }
     } catch (requestError) {
       setFileError(requestError instanceof Error ? requestError.message : "Não foi possível abrir o arquivo.");
     } finally {
@@ -485,6 +513,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       setRuntimeReady(false);
       setWaitingPreview(true);
       setProjectTree(null);
+      setProjectScan(null);
       setTreeVersion((value) => value + 1);
     } catch (requestError) {
       setFileError(requestError instanceof Error ? requestError.message : "Não foi possível salvar o arquivo no GitHub.");
@@ -777,9 +806,14 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
               <aside className="github-file-sidebar">
                 <div className="github-file-sidebar-heading">
                   <div><strong>Arquivos do projeto</strong><span>{projectTree?.totalFiles ?? 0} arquivos · {projectTree?.totalDirectories ?? 0} pastas</span></div>
-                  <button title="Atualizar lista" onClick={() => { setProjectTree(null); setFileContent(null); setActiveFile(null); setTreeVersion((value) => value + 1); }}><RefreshCw size={14}/></button>
+                  <button title="Atualizar lista" onClick={() => { setProjectTree(null); setProjectScan(null); setFileContent(null); setActiveFile(null); setTreeVersion((value) => value + 1); }}><RefreshCw size={14}/></button>
                 </div>
-                <label className="github-file-search"><Search size={14}/><input value={fileSearch} onChange={(event) => setFileSearch(event.target.value)} placeholder="Buscar arquivo ou pasta..."/></label>
+                <label className="github-file-search"><Search size={14}/><input value={fileSearch} onChange={(event) => setFileSearch(event.target.value)} placeholder="Buscar em arquivos e código..."/></label>
+                <div className="github-scan-status">
+                  {loadingTree ? <><LoaderCircle className="spin" size={12}/> Lendo todos os arquivos e códigos…</> :
+                    projectScan ? <><Check size={12}/> {projectScan.scannedTextFiles}/{projectScan.candidateTextFiles} arquivos de texto analisados · {projectTree?.totalFiles ?? 0} arquivos no total</> :
+                    <>Aguardando leitura completa do repositório…</>}
+                </div>
                 {loadingTree ? (
                   <div className="github-file-loading"><LoaderCircle className="spin" size={17}/>Lendo repositório inteiro…</div>
                 ) : (
