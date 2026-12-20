@@ -1,53 +1,84 @@
 # Adailson Studio
 
-Editor visual independente para criar e editar páginas web. O fluxo do produto será baseado em **GitHub para código e arquivos** e **Vercel para pré-visualizações e publicação**.
+Editor visual para sites conectados ao GitHub, com pré-visualização de branches pela Vercel. O objetivo do produto é permitir que você selecione elementos de uma página real, ajuste conteúdo e estilo visualmente e grave essas alterações em arquivos versionados no repositório.
 
-## Recursos atuais
+## O que está implementado
 
-- Painel de projetos com criação, pesquisa, renomeação, duplicação, exclusão e abertura de projetos.
-- Migração automática do rascunho salvo pela versão anterior do editor.
-- Salvamento automático dos projetos no navegador.
-- Blocos de conteúdo: cabeçalho, rodapé, seções, colunas, títulos, textos, imagens, galeria, vídeo, cards, depoimentos, FAQ, botões, WhatsApp, redes sociais, divisores e espaçamentos.
-- Modelos iniciais para landing page, barbearia, clínica odontológica, loja e portfólio.
-- Âncoras em seções para conectar links de navegação.
-- Pré-visualização local em desktop, notebook, tablet e celular.
-- Exportação e importação de backups JSON.
-- Exportação de uma página HTML estática, com metadados SEO básicos e estilos responsivos.
-- Interface adaptada para desktop e dispositivos móveis.
+- Painel de projetos locais com criação, pesquisa, renomeação, duplicação, exclusão e backup JSON.
+- Login OAuth do GitHub com sessão criptografada em cookie `HttpOnly`, `Secure` em produção e `SameSite=Lax`.
+- Lista de repositórios acessíveis pela conta conectada.
+- Importação de repositórios com `index.html` na raiz ou `public/index.html`.
+- Criação de uma branch isolada `adailson-studio/<site>-<id>`, sem gravar diretamente na branch de produção.
+- Instalação de um runtime de inspeção visual no site importado.
+- Seleção de elementos na prévia da Vercel e edição de texto em elementos de texto simples, URLs de links e imagens, dimensões, cores, margens, espaçamentos, arredondamento e deslocamento horizontal/vertical.
+- Gravação das alterações no próprio repositório: estilos em `public/adailson-studio-overrides.css` e conteúdo/atributos em `public/adailson-studio-overrides.json`.
+- Pré-visualização responsiva da branch pela URL de Preview Deployment comunicada pela integração GitHub da Vercel.
+- Criação de Pull Request para revisão e integração manual na branch principal.
 
-## Fluxo oficial de trabalho
+## Como o fluxo funciona
 
-1. **GitHub — código e arquivos:** cada site conectado terá um repositório e uma branch de trabalho. Os arquivos, imagens e alterações de código serão lidos e versionados pelo GitHub.
-2. **Adailson Studio — edição:** o editor deverá abrir os arquivos compatíveis, permitir alterações visuais e de conteúdo e mostrar as mudanças antes de salvá-las.
-3. **Vercel — pré-visualização:** pushes e pull requests deverão gerar uma URL de Preview Deployment. A URL de pré-visualização será apresentada dentro do Adailson Studio.
-4. **Publicação:** depois da revisão, a alteração será integrada à branch de produção e a Vercel fará o deploy de produção.
+1. Conecte uma conta GitHub pelo OAuth.
+2. Selecione um repositório com permissão de escrita.
+3. O Studio cria uma branch separada e instala o inspetor visual no ponto de entrada HTML.
+4. A Vercel gera um Preview Deployment quando o repositório está conectado ao projeto Vercel e recebe um push na branch.
+5. Selecione elementos na prévia, faça as alterações e clique em **Salvar no GitHub**.
+6. O Studio grava CSS e ajustes de conteúdo como arquivos no repositório. A Vercel recompila a branch.
+7. Depois de revisar a prévia, use **Revisar e publicar** para criar um Pull Request. A publicação em produção só ocorre quando você aprovar e integrar esse PR.
 
-A conexão será feita por OAuth ou GitHub App, com permissões mínimas. Tokens e credenciais nunca devem ser armazenados no frontend, em arquivos públicos ou no repositório. A integração Vercel deverá usar o projeto conectado ao mesmo repositório.
+## Compatibilidade atual e limitações
 
-## Status das integrações
+A primeira versão do adaptador visual conectado suporta sites estáticos, Vite e Create React App que tenham `index.html` na raiz ou `public/index.html`, e que estejam conectados a um projeto Vercel.
 
-A interface atual já oferece o editor visual, o gerenciamento local de projetos e os recursos de backup/exportação descritos acima. **A conexão autenticada com repositórios GitHub, a leitura e gravação dos arquivos de sites externos, a criação de branches/commits e a exibição de Preview Deployments da Vercel ainda precisam ser implementadas.** Não existe, nesta versão, sincronização em nuvem entre navegadores.
+**Importante:** os estilos visuais são persistidos em um CSS gerado e o conteúdo/atributos compatíveis em um JSON carregado pelo runtime. Esta versão ainda não reescreve diretamente os componentes JSX/TSX originais, nem altera lógica de negócio, rotas, consultas, estados ou componentes complexos. Elementos com filhos complexos não têm edição de texto direto. Projetos Next.js sem `index.html`, monorepos com diretório raiz diferente, aplicações sem ponto de entrada HTML e componentes que exigem mudanças estruturais precisam de adaptadores específicos antes de serem editados com segurança.
 
-## Rodar localmente
+A prévia precisa estar acessível pela Vercel. Se o projeto usar Vercel Deployment Protection, talvez seja necessário autenticar a prévia separadamente ou ajustar as regras de proteção para o ambiente Preview.
+
+## Configuração obrigatória na Vercel
+
+### 1. Criar uma GitHub OAuth App
+
+Em GitHub, abra **Settings → Developer settings → OAuth Apps → New OAuth App**.
+
+Use:
+- **Application name:** Adailson Studio
+- **Homepage URL:** o endereço de produção do Adailson Studio, por exemplo `https://adailson-studio.vercel.app`
+- **Authorization callback URL:** o mesmo endereço seguido de `/api/github/callback`
+
+Copie o **Client ID** e gere um **Client Secret**. O Studio solicita o escopo `repo` para ler e escrever nos repositórios selecionados pela conta e `read:user` para identificar a conta conectada. O escopo `repo` é amplo; conceda a autorização apenas se estiver de acordo com esse acesso.
+
+### 2. Cadastrar variáveis na Vercel
+
+No projeto Adailson Studio, abra **Settings → Environment Variables** e cadastre:
+
+| Nome | Valor |
+|---|---|
+| `APP_URL` | URL principal de produção, sem barra no final |
+| `GITHUB_CLIENT_ID` | Client ID da OAuth App |
+| `GITHUB_CLIENT_SECRET` | Client Secret da OAuth App |
+| `SESSION_SECRET` | Segredo aleatório com pelo menos 32 caracteres |
+
+Para gerar um segredo seguro em um terminal com OpenSSL:
+
+```bash
+openssl rand -hex 32
+```
+
+Cadastre as variáveis em Production e Preview conforme necessário e faça um novo deploy. Nunca coloque esses valores em arquivos versionados, no frontend ou em mensagens de commit.
+
+### 3. Conectar cada site à Vercel
+
+O repositório do site que você deseja editar também precisa estar conectado a um projeto Vercel. A integração GitHub da Vercel deve estar habilitada para esse repositório. Assim, pushes na branch de edição podem gerar Preview Deployments. O Adailson Studio consulta a API de Deployments do GitHub para obter a URL dessa prévia.
+
+## Desenvolvimento
 
 ```bash
 npm install
 npm run dev
-```
-
-## Build
-
-```bash
 npm run build
-npm run preview
 ```
 
-## Armazenamento e limites atuais
+As rotas OAuth e GitHub usam funções serverless da Vercel em `api/github/[...path].js`. O servidor de desenvolvimento do Vite sozinho não executa essas funções; para testar a integração localmente, use o ambiente local da Vercel com `vercel dev`.
 
-Os projetos do editor são guardados no `localStorage` do navegador. Isso significa que ficam disponíveis no mesmo navegador e perfil utilizados para editá-los. Limpar os dados do navegador, trocar de dispositivo ou abrir outro perfil não sincroniza os projetos. Use a exportação JSON para criar backups.
+## Armazenamento local
 
-A exportação HTML gera uma página estática para download. Ela não faz deploy, não configura domínio, não hospeda imagens enviadas e não atualiza automaticamente outro site.
-
-## Tecnologia
-
-O Adailson Studio usa React, TypeScript, Vite e Puck como motor de edição visual. O documento editável é um objeto JSON e pode ser renderizado com os componentes deste projeto.
+Os projetos criados no construtor Puck continuam sendo guardados no `localStorage` deste navegador e podem ser exportados em JSON. Os repositórios GitHub conectados também ficam listados localmente; o código e os arquivos de edição são armazenados no próprio GitHub.
