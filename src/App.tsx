@@ -154,7 +154,7 @@ function App() {
 
         <div className="dashboard-stats">
           <div><span className="stat-icon"><FolderOpen size={16} /></span><span><strong>{projects.length}</strong><small>projetos salvos</small></span></div>
-          <div><span className="stat-icon"><Sparkles size={16} /></span><span><strong>14+</strong><small>blocos editáveis</small></span></div>
+          <div><span className="stat-icon"><Sparkles size={16} /></span><span><strong>20+</strong><small>blocos editáveis</small></span></div>
           <div><span className="stat-icon"><Code2 size={16} /></span><span><strong>4</strong><small>tamanhos de tela</small></span></div>
         </div>
 
