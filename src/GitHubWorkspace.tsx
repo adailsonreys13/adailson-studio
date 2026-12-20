@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, Check, ChevronRight, CircleAlert, ExternalLink, FileCode2,
-  Github, Globe, LoaderCircle, LogOut, Monitor, Move,
+  ArrowLeft, Check, ChevronRight, CircleAlert, ExternalLink, FileCode2, FileText, Folder, FolderOpen,
+  Github, Globe, Image as ImageIcon, LoaderCircle, LockKeyhole, LogOut, Monitor, Move,
   RefreshCw, Save, Search, Smartphone, Tablet, Type, Upload, X,
 } from "lucide-react";
 import {
   createGitHubPullRequest,
   getGitHubPreview,
+  getGitHubProjectTree,
+  readGitHubProjectFile,
+  saveGitHubProjectFile,
   getGitHubRepositories,
   getGitHubStatus,
   importGitHubRepository,
@@ -16,6 +19,9 @@ import {
 } from "./lib/github-api";
 import type {
   GitHubRepository,
+  GitHubProjectFile,
+  GitHubProjectTree,
+  GitHubFileContent,
   GitHubSession,
   GitHubSite,
   RemotePreview,
@@ -369,6 +375,94 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
   const [error, setError] = useState("");
   const [previewVersion, setPreviewVersion] = useState(0);
   const [previewWidth, setPreviewWidth] = useState(1440);
+  const [workspaceTab, setWorkspaceTab] = useState<"preview" | "files">("preview");
+  const [projectTree, setProjectTree] = useState<GitHubProjectTree | null>(null);
+  const [loadingTree, setLoadingTree] = useState(false);
+  const [fileSearch, setFileSearch] = useState("");
+  const [activeFile, setActiveFile] = useState<GitHubProjectFile | null>(null);
+  const [fileContent, setFileContent] = useState<GitHubFileContent | null>(null);
+  const [fileDraft, setFileDraft] = useState("");
+  const [loadingFile, setLoadingFile] = useState(false);
+  const [savingFile, setSavingFile] = useState(false);
+  const [fileDirty, setFileDirty] = useState(false);
+  const [fileError, setFileError] = useState("");
+
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingTree(true);
+    getGitHubProjectTree(site)
+      .then((tree) => { if (!cancelled) setProjectTree(tree); })
+      .catch((requestError) => { if (!cancelled) setFileError(requestError instanceof Error ? requestError.message : "Não foi possível ler a estrutura do repositório."); })
+      .finally(() => { if (!cancelled) setLoadingTree(false); });
+    return () => { cancelled = true; };
+  }, [site.owner, site.repo, site.branch, site.commitSha]);
+
+  const groupedFiles = useMemo(() => {
+    const files = projectTree?.files || [];
+    const searchTerm = fileSearch.trim().toLocaleLowerCase("pt-BR");
+    const filtered = files.filter((file) => !searchTerm || file.path.toLocaleLowerCase("pt-BR").includes(searchTerm));
+    const groups: Record<string, GitHubProjectFile[]> = {};
+    for (const file of filtered) {
+      (groups[file.kind] ||= []).push(file);
+    }
+    return groups;
+  }, [projectTree, fileSearch]);
+
+  const openProjectFile = async (file: GitHubProjectFile) => {
+    setActiveFile(file);
+    setFileContent(null);
+    setFileDraft("");
+    setFileDirty(false);
+    setFileError("");
+    if (file.protected) {
+      setFileError("Arquivo protegido: por segurança, o conteúdo de segredos e arquivos de credenciais não pode ser exibido.");
+      return;
+    }
+    if (!file.readable) {
+      setFileError(file.kind === "asset"
+        ? "Este é um arquivo de mídia/binário. Ele aparece no inventário, mas ainda não é editável como código."
+        : "Este arquivo está listado no projeto, mas não está disponível para edição textual nesta versão.");
+      return;
+    }
+    setLoadingFile(true);
+    try {
+      const result = await readGitHubProjectFile(site, file.path);
+      setFileContent(result);
+      setFileDraft(result.content);
+    } catch (requestError) {
+      setFileError(requestError instanceof Error ? requestError.message : "Não foi possível abrir o arquivo.");
+    } finally {
+      setLoadingFile(false);
+    }
+  };
+
+  const saveOpenFile = async () => {
+    if (!activeFile || !fileContent || !fileDirty) return;
+    setSavingFile(true);
+    setFileError("");
+    try {
+      const result = await saveGitHubProjectFile(site, activeFile.path, fileDraft);
+      const updated: GitHubSite = {
+        ...site,
+        commitSha: result.commitSha,
+        previewUrl: null,
+        previewCommitSha: undefined,
+      };
+      onUpdate(updated);
+      setFileContent({ ...fileContent, content: fileDraft });
+      setFileDirty(false);
+      setSaveMessage("Arquivo salvo no GitHub. A Vercel está gerando uma nova prévia.");
+      setWorkspaceTab("files");
+      setRuntimeReady(false);
+      setWaitingPreview(true);
+      setProjectTree(null);
+    } catch (requestError) {
+      setFileError(requestError instanceof Error ? requestError.message : "Não foi possível salvar o arquivo no GitHub.");
+    } finally {
+      setSavingFile(false);
+    }
+  };
 
   const previewLink = site.previewUrl ? editorUrl(site, tokenRef.current) : "";
 
@@ -612,32 +706,112 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
 
         <section className="github-preview-area">
           <div className="github-preview-toolbar">
-            <div><span className="preview-live-dot" /> PRÉ-VISUALIZAÇÃO DA VERCEL <small>{site.previewUrl ? new URL(site.previewUrl).host : "aguardando deploy"}</small></div>
-            <div className="github-preview-devices"><button className={previewWidth === 1440 ? "active" : ""} title="Desktop" onClick={() => setPreviewWidth(1440)}><Monitor size={15} /></button><button className={previewWidth === 768 ? "active" : ""} title="Tablet" onClick={() => setPreviewWidth(768)}><Tablet size={15} /></button><button className={previewWidth === 390 ? "active" : ""} title="Celular" onClick={() => setPreviewWidth(390)}><Smartphone size={15} /></button><button title="Atualizar prévia" onClick={() => setPreviewVersion((value) => value + 1)}><RefreshCw size={14} /></button></div>
+            <div className="github-workspace-tabs">
+              <button className={workspaceTab === "preview" ? "active" : ""} onClick={() => setWorkspaceTab("preview")}><Monitor size={14} /> Prévia</button>
+              <button className={workspaceTab === "files" ? "active" : ""} onClick={() => setWorkspaceTab("files")}><FolderOpen size={14} /> Todos os arquivos <span>{projectTree?.totalFiles ?? "…"}</span></button>
+            </div>
+            {workspaceTab === "preview" && (
+              <>
+                <div className="github-preview-toolbar-label"><span className="preview-live-dot" /> PRÉVIA VERCEL <small>{site.previewUrl ? new URL(site.previewUrl).host : "aguardando deploy"}</small></div>
+                <div className="github-preview-devices"><button className={previewWidth === 1440 ? "active" : ""} title="Desktop" onClick={() => setPreviewWidth(1440)}><Monitor size={15} /></button><button className={previewWidth === 768 ? "active" : ""} title="Tablet" onClick={() => setPreviewWidth(768)}><Tablet size={15} /></button><button className={previewWidth === 390 ? "active" : ""} title="Celular" onClick={() => setPreviewWidth(390)}><Smartphone size={15} /></button><button title="Atualizar prévia" onClick={() => setPreviewVersion((value) => value + 1)}><RefreshCw size={14} /></button></div>
+              </>
+            )}
           </div>
 
-          {previewLink ? (
-            <iframe
-              key={site.commitSha + "-" + previewVersion}
-              ref={iframeRef}
-              className="github-preview-iframe"
-              style={{ width: Math.min(previewWidth, 1440), maxWidth: "100%" }}
-              src={previewLink}
-              title={"Prévia de " + site.fullName}
-              allow="clipboard-read; clipboard-write"
-            />
+          {workspaceTab === "preview" ? (
+            <>
+              {previewLink ? (
+                <iframe
+                  key={site.commitSha + "-" + previewVersion}
+                  ref={iframeRef}
+                  className="github-preview-iframe"
+                  style={{ width: Math.min(previewWidth, 1440), maxWidth: "100%" }}
+                  src={previewLink}
+                  title={"Prévia de " + site.fullName}
+                  allow="clipboard-read; clipboard-write"
+                />
+              ) : (
+                <div className="github-preview-waiting">
+                  <span className="github-preview-spinner"><LoaderCircle size={28} /></span>
+                  <h2>{waitingPreview ? "Preparando sua prévia" : "Aguardando implantação"}</h2>
+                  <p>{preview?.description || "A Vercel precisa concluir a primeira compilação da branch de edição antes de abrir o site aqui."}</p>
+                  <a href={"https://github.com/" + site.fullName + "/tree/" + encodeURIComponent(site.branch)} target="_blank" rel="noreferrer">Ver arquivos desta branch <ExternalLink size={13} /></a>
+                  <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Abrir painel da Vercel <ExternalLink size={13} /></a>
+                </div>
+              )}
+              {previewLink && !runtimeReady && (
+                <div className="github-preview-overlay-status"><LoaderCircle className="spin" size={14} /> Aguardando o inspetor carregar na página…</div>
+              )}
+            </>
           ) : (
-            <div className="github-preview-waiting">
-              <span className="github-preview-spinner"><LoaderCircle size={28} /></span>
-              <h2>{waitingPreview ? "Preparando sua prévia" : "Aguardando implantação"}</h2>
-              <p>{preview?.description || "A Vercel precisa concluir a primeira compilação da branch de edição antes de abrir o site aqui."}</p>
-              <a href={"https://github.com/" + site.fullName + "/tree/" + encodeURIComponent(site.branch)} target="_blank" rel="noreferrer">Ver arquivos desta branch <ExternalLink size={13} /></a>
-              <a href="https://vercel.com/dashboard" target="_blank" rel="noreferrer">Abrir painel da Vercel <ExternalLink size={13} /></a>
-            </div>
-          )}
+            <div className="github-project-files">
+              <aside className="github-file-sidebar">
+                <div className="github-file-sidebar-heading">
+                  <div><strong>Arquivos do projeto</strong><span>{projectTree?.totalFiles ?? 0} arquivos · {projectTree?.totalDirectories ?? 0} pastas</span></div>
+                  <button title="Atualizar lista" onClick={() => { setProjectTree(null); setFileContent(null); setActiveFile(null); }}><RefreshCw size={14}/></button>
+                </div>
+                <label className="github-file-search"><Search size={14}/><input value={fileSearch} onChange={(event) => setFileSearch(event.target.value)} placeholder="Buscar arquivo ou pasta..."/></label>
+                {loadingTree ? (
+                  <div className="github-file-loading"><LoaderCircle className="spin" size={17}/>Lendo repositório inteiro…</div>
+                ) : (
+                  <div className="github-file-list">
+                    {Object.entries(FILE_KIND_LABELS).map(([kind,label]) => {
+                      const files = groupedFiles[kind] || [];
+                      if (!files.length) return null;
+                      return (
+                        <details className="github-file-group" key={kind} open={Boolean(fileSearch) || kind === "route" || kind === "component"}>
+                          <summary><Folder size={13}/><span>{label}</span><small>{files.length}</small></summary>
+                          {files.map((file) => (
+                            <button key={file.path} className={activeFile?.path === file.path ? "active" : ""} onClick={() => void openProjectFile(file)} disabled={file.protected || (!file.readable && file.kind !== "asset")}>
+                              {fileIcon(file.kind)}<span title={file.path}>{file.path}</span>{file.protected && <LockKeyhole size={11}/>}
+                            </button>
+                          ))}
+                        </details>
+                      );
+                    })}
+                    {projectTree?.truncated && <div className="github-file-warning">O GitHub indicou que a árvore pode estar incompleta. Confira o repositório diretamente.</div>}
+                  </div>
+                )}
+              </aside>
 
-          {previewLink && !runtimeReady && (
-            <div className="github-preview-overlay-status"><LoaderCircle className="spin" size={14} /> Aguardando o inspetor carregar na página…</div>
+              <section className="github-file-editor">
+                {activeFile ? (
+                  <>
+                    <header className="github-file-editor-header">
+                      <div><FileCode2 size={16}/><span>{activeFile.path}</span><small>{formatFileSize(activeFile.size)}</small></div>
+                      {fileContent && <button className="github-save-button" onClick={() => void saveOpenFile()} disabled={!fileDirty || savingFile}><Save size={14}/>{savingFile ? "Salvando…" : "Salvar arquivo no GitHub"}</button>}
+                    </header>
+                    {loadingFile ? (
+                      <div className="github-file-empty"><LoaderCircle className="spin" size={22}/>Lendo arquivo no GitHub…</div>
+                    ) : fileContent ? (
+                      <textarea
+                        className="github-code-editor"
+                        spellCheck={false}
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        value={fileDraft}
+                        onChange={(event) => { setFileDraft(event.target.value); setFileDirty(event.target.value !== fileContent.content); }}
+                        aria-label={"Código de " + activeFile.path}
+                      />
+                    ) : (
+                      <div className="github-file-empty"><FileText size={27}/><strong>Arquivo não editável como texto</strong><p>{fileError || "Este arquivo está listado no inventário do repositório."}</p></div>
+                    )}
+                    {fileError && <div className="github-file-error"><CircleAlert size={14}/>{fileError}</div>}
+                    {fileContent && <div className="github-code-status">{fileDirty ? "Alterações não salvas" : "Arquivo sincronizado com a branch " + site.branch} · UTF-8 · {fileContent.size.toLocaleString("pt-BR")} bytes</div>}
+                  </>
+                ) : (
+                  <div className="github-file-empty">
+                    <FolderOpen size={34}/>
+                    <strong>O projeto inteiro está indexado</strong>
+                    <p>Escolha qualquer página, componente, folha de estilo, configuração, arquivo de servidor ou migração SQL na lista ao lado para ler o conteúdo diretamente do GitHub.</p>
+                    <div className="github-file-stats">
+                      {Object.entries(FILE_KIND_LABELS).map(([kind,label]) => projectTree?.counts[kind] ? <span key={kind}><b>{projectTree.counts[kind]}</b>{label}</span> : null)}
+                    </div>
+                    <span>{projectTree?.totalFiles ?? 0} arquivos encontrados em {projectTree?.totalDirectories ?? 0} pastas.</span>
+                  </div>
+                )}
+              </section>
+            </div>
           )}
         </section>
       </div>
