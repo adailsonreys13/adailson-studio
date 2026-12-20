@@ -454,3 +454,13 @@ ul[data-bullet-list] li::marker{color:var(--bullet-color,#78b936)}
 .github-preview-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:13px;margin-top:4px}
 .github-preview-retry{height:34px;display:inline-flex;align-items:center;gap:7px;margin-top:5px;padding:0 12px;border:1px solid #596d44;border-radius:8px;background:#1f2c1a;color:#d8f3b6;font-size:9px;font-weight:800}
 .github-preview-retry:hover{background:#2a3b21;border-color:#8ab95d}
+
+
+.github-vercel-setup-warning{display:flex;align-items:flex-start;gap:11px;margin:0 0 22px;padding:13px 15px;border:1px solid #6b5833;border-radius:10px;background:#2b2518;color:#e6d4ac}
+.github-vercel-setup-warning>div{width:31px;height:31px;flex-shrink:0;display:grid;place-items:center;border-radius:8px;background:#a77e261b;color:#eac46e}
+.github-vercel-setup-warning section{min-width:0}
+.github-vercel-setup-warning strong{display:block;color:#f5e5c3;font-size:10px;font-weight:800}
+.github-vercel-setup-warning p{margin:5px 0 8px;color:#c1b18e;font-size:9px;line-height:1.6}
+.github-vercel-setup-warning code{color:#f2d99f;background:#44371f;padding:1px 4px;border-radius:3px}
+.github-vercel-setup-warning a{display:inline-flex;align-items:center;gap:5px;color:#d3f3a9;text-decoration:none;font-size:9px;font-weight:800}
+.github-vercel-setup-warning a:hover{text-decoration:underline}
