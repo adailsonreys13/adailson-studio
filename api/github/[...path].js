@@ -666,6 +666,125 @@ async function route(req, res, action) {
     return json(res, 201, imported);
   }
 
+
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  async function worker() {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      try {
+        results[index] = await mapper(items[index], index);
+      } catch (error) {
+        results[index] = { error: error.message || "Falha ao ler arquivo." };
+      }
+    }
+  }
+  const count = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: count }, () => worker()));
+  return results;
+}
+
+async function scanRepository(token, owner, repo, branch) {
+  const { sha, tree } = await getBranchTree(token, owner, repo, branch);
+  const entries = (tree.tree || []).filter((item) => item.type === "blob");
+  const files = entries.map(treeFileSummary);
+  const candidates = entries.filter((item) =>
+    !isProtectedRepositoryPath(item.path) &&
+    isReadableTextPath(item.path) &&
+    (item.size || 0) <= 1000000
+  );
+  const maxTotalBytes = 3 * 1024 * 1024;
+  const selected = [];
+  let reservedBytes = 0;
+  for (const item of candidates) {
+    const size = item.size || 0;
+    if (reservedBytes + size > maxTotalBytes) continue;
+    selected.push(item);
+    reservedBytes += size;
+  }
+
+  const scanned = await mapWithConcurrency(selected, 10, async (item) => {
+    const file = await github(
+      token,
+      "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(item.path) + "?ref=" + encodeURIComponent(branch)
+    );
+    if (file.encoding !== "base64" || typeof file.content !== "string") {
+      throw new Error("O GitHub não retornou conteúdo em Base64.");
+    }
+    const content = Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
+    return {
+      path: item.path,
+      kind: fileKind(item.path),
+      size: item.size || 0,
+      sha: item.sha,
+      content,
+    };
+  });
+
+  const contents = {};
+  const readErrors = [];
+  let readFiles = 0;
+  let readBytes = 0;
+  for (let index = 0; index < selected.length; index++) {
+    const item = selected[index];
+    const result = scanned[index];
+    if (result && !result.error && typeof result.content === "string") {
+      contents[item.path] = result.content;
+      readFiles++;
+      readBytes += result.size || 0;
+    } else {
+      readErrors.push(item.path);
+    }
+  }
+
+  const counts = files.reduce((result, file) => {
+    result[file.kind] = (result[file.kind] || 0) + 1;
+    return result;
+  }, {});
+  const directories = new Set();
+  for (const file of files) {
+    const parts = file.path.split("/");
+    for (let index = 1; index < parts.length; index++) directories.add(parts.slice(0, index).join("/"));
+  }
+
+  return {
+    tree: {
+      branch,
+      treeSha: sha,
+      truncated: !!tree.truncated,
+      totalFiles: files.length,
+      totalDirectories: directories.size,
+      counts,
+      files,
+    },
+    scan: {
+      scannedTextFiles: readFiles,
+      candidateTextFiles: candidates.length,
+      skippedTextFiles: candidates.length - selected.length + readErrors.length,
+      readErrors,
+      scannedBytes: readBytes,
+      contents,
+    },
+  };
+}
+
+  if (action === "scan" && method === "GET") {
+    const session = await requireSession(req);
+    const url = new URL(req.url, appUrl());
+    const owner = url.searchParams.get("owner");
+    const repo = url.searchParams.get("repo");
+    const branch = url.searchParams.get("branch");
+    if (!owner || !repo || !branch || !branch.startsWith("adailson-studio/")) {
+      const error = new Error("Informe um repositório e uma branch de edição válida.");
+      error.status = 400;
+      throw error;
+    }
+    const result = await scanRepository(session.token, owner, repo, branch);
+    return json(res, 200, result);
+  }
+
   if (action === "tree" && method === "GET") {
     const session = await requireSession(req);
     const url = new URL(req.url, appUrl());
