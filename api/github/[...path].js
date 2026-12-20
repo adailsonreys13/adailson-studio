@@ -108,6 +108,14 @@ function safeSegment(value) {
   return encodeURIComponent(String(value));
 }
 
+function safePath(value) {
+  return String(value).split("/").map((part) => encodeURIComponent(part)).join("/");
+}
+
+function safeRef(value) {
+  return String(value).split("/").map((part) => encodeURIComponent(part)).join("/");
+}
+
 function slug(value) {
   return String(value || "site")
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -135,7 +143,7 @@ async function getRepo(token, owner, repo) {
 }
 
 async function createCommit(token, owner, repo, branch, files, message) {
-  const baseRef = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/ref/heads/" + safeSegment(branch));
+  const baseRef = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/ref/heads/" + safeRef(branch));
   const parentSha = baseRef.object.sha;
   const parentCommit = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/commits/" + parentSha);
   const tree = Object.entries(files).map(([path, content]) => ({
@@ -152,7 +160,7 @@ async function createCommit(token, owner, repo, branch, files, message) {
     method: "POST",
     body: { message, tree: newTree.sha, parents: [parentSha] },
   });
-  await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/refs/heads/" + safeSegment(branch), {
+  await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/refs/heads/" + safeRef(branch), {
     method: "PATCH",
     body: { sha: commit.sha, force: false },
   });
@@ -247,7 +255,7 @@ async function importRepository(token, owner, repo) {
     error.status = 422;
     throw error;
   }
-  const htmlFile = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + indexPath + "?ref=" + encodeURIComponent(repository.default_branch));
+  const htmlFile = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(indexPath) + "?ref=" + encodeURIComponent(repository.default_branch));
   const html = Buffer.from(htmlFile.content.replace(/\n/g, ""), "base64").toString("utf8");
   const branch = "adailson-studio/" + slug(repo) + "-" + randomBytes(3).toString("hex");
   await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/refs", {
