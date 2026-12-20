@@ -569,6 +569,15 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
         if (stopped) return;
         latestResult = result;
         setPreview(result);
+        if (result.deploymentId && result.deploymentId !== site.vercelDeploymentId) {
+          onUpdate({
+            ...site,
+            vercelProjectId: result.vercelProjectId || site.vercelProjectId,
+            vercelProjectName: result.vercelProjectName || site.vercelProjectName,
+            vercelProjectUrl: result.vercelProjectUrl || site.vercelProjectUrl,
+            vercelDeploymentId: result.deploymentId,
+          });
+        }
         if (result.ready && result.url && (!result.commitSha || result.commitSha === site.commitSha)) {
           onUpdate({ ...site, previewUrl: result.url, previewCommitSha: site.commitSha });
           setPreviewTimedOut(false);
