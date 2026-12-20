@@ -24,6 +24,7 @@ export type GitHubSite = {
   defaultBranch: string;
   branch: string;
   indexPath: string;
+  assetDir: string;
   htmlUrl: string;
   private: boolean;
   commitSha: string;
@@ -87,6 +88,7 @@ export function importGitHubRepository(owner: string, repo: string): Promise<{
   defaultBranch: string;
   branch: string;
   indexPath: string;
+  assetDir: string;
   commitSha: string;
   htmlUrl: string;
   preview: RemotePreview;
@@ -115,6 +117,7 @@ export function saveGitHubOverrides(site: GitHubSite, overrides: VisualOverride[
       owner: site.owner,
       repo: site.repo,
       branch: site.branch,
+      assetDir: site.assetDir,
       overrides,
       message: "chore(adailson-studio): update visual layout",
     }),
