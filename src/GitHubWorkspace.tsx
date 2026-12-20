@@ -241,6 +241,10 @@ export default function GitHubWorkspace({ open, onClose }: Props) {
         indexPath: result.indexPath,
         framework: result.framework,
         assetDir: result.assetDir,
+        vercelProjectId: result.vercelProjectId,
+        vercelProjectName: result.vercelProjectName,
+        vercelProjectUrl: result.vercelProjectUrl,
+        vercelDeploymentId: result.vercelDeploymentId,
         htmlUrl: result.htmlUrl,
         private: result.private,
         commitSha: result.commitSha,
@@ -504,6 +508,9 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       const updated: GitHubSite = {
         ...site,
         commitSha: result.commitSha,
+        vercelProjectId: result.vercelProjectId || site.vercelProjectId,
+        vercelProjectName: result.vercelProjectName || site.vercelProjectName,
+        vercelDeploymentId: result.vercelDeploymentId,
         previewUrl: null,
         previewCommitSha: undefined,
       };
@@ -550,8 +557,8 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
         const result = await getGitHubPreview(site, site.commitSha);
         if (stopped) return;
         setPreview(result);
-        if (result.ready && result.url && result.commitSha === site.commitSha) {
-          onUpdate({ ...site, previewUrl: result.url, previewCommitSha: result.commitSha });
+        if (result.ready && result.url && (!result.commitSha || result.commitSha === site.commitSha)) {
+          onUpdate({ ...site, previewUrl: result.url, previewCommitSha: site.commitSha });
           setPreviewTimedOut(false);
           setWaitingPreview(false);
           return;
@@ -563,13 +570,19 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       }
 
       if (stopped) return;
-      if (Date.now() - startedAt >= 90000) {
+      if (["error", "canceled"].includes(String(result.state).toLowerCase())) {
+        setPreviewTimedOut(true);
+        setWaitingPreview(false);
+        setError(result.description || "A Vercel não conseguiu compilar este projeto. Consulte os logs do deployment.");
+        return;
+      }
+      if (Date.now() - startedAt >= 300000) {
         setPreviewTimedOut(true);
         setWaitingPreview(false);
         setPreview({
           ready: false,
           state: "not-connected",
-          description: "Nenhum deployment da Vercel foi encontrado para este commit após 90 segundos. O repositório precisa estar conectado a um projeto Vercel para gerar a prévia.",
+          description: "A Vercel ainda não concluiu a prévia após cinco minutos. Confira o build e as permissões da integração. O projeto é criado automaticamente pelo Studio usando seu VERCEL_TOKEN.",
           commitSha: site.commitSha,
         });
         return;
@@ -582,7 +595,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       stopped = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [site.id, site.branch, site.commitSha, site.previewUrl, site.previewCommitSha, onUpdate, previewRetryVersion]);
+  }, [site.id, site.branch, site.commitSha, site.previewUrl, site.previewCommitSha, site.vercelDeploymentId, onUpdate, previewRetryVersion]);
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -615,6 +628,9 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
       const updated: GitHubSite = {
         ...site,
         commitSha: result.commitSha,
+        vercelProjectId: result.vercelProjectId || site.vercelProjectId,
+        vercelProjectName: result.vercelProjectName || site.vercelProjectName,
+        vercelDeploymentId: result.vercelDeploymentId,
         previewUrl: null,
         previewCommitSha: undefined,
       };
@@ -815,19 +831,19 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
               ) : (
                 <div className={"github-preview-waiting" + (previewTimedOut ? " timed-out" : "")}>
                   <span className="github-preview-spinner">{previewTimedOut ? <CircleAlert size={27} /> : <LoaderCircle size={28} />}</span>
-                  <h2>{previewTimedOut ? "A Vercel ainda não está conectada" : waitingPreview ? "Preparando sua prévia" : "Aguardando implantação"}</h2>
+                  <h2>{previewTimedOut ? "A prévia não ficou pronta" : waitingPreview ? "Preparando sua prévia" : "Aguardando implantação"}</h2>
                   <p>{preview?.description || "A Vercel precisa concluir a primeira compilação da branch de edição antes de abrir o site aqui."}</p>
                   {previewTimedOut && (
                     <div className="github-preview-steps">
                       <strong>Como liberar a prévia deste site</strong>
-                      <span>1. Abra a Vercel e crie ou selecione um projeto.</span>
-                      <span>2. Conecte o repositório <b>{site.fullName}</b> em Settings → Git.</span>
-                      <span>3. Faça o primeiro deploy da branch principal. Depois, os envios para a branch de edição gerarão Preview Deployments.</span>
+                      <span>1. Confira se <b>VERCEL_TOKEN</b> está cadastrado no projeto Adailson Studio.</span>
+                      <span>2. O token precisa poder criar projetos e deployments na sua conta Vercel.</span>
+                      <span>3. Confira se o GitHub App da Vercel tem acesso ao repositório <b>{site.fullName}</b>.</span>
                     </div>
                   )}
                   <div className="github-preview-links">
                     <a href={"https://github.com/" + site.fullName + "/tree/" + site.branch.split("/").map(encodeURIComponent).join("/")} target="_blank" rel="noreferrer">Ver arquivos desta branch <ExternalLink size={13} /></a>
-                    <a href={previewTimedOut ? "https://vercel.com/new" : "https://vercel.com/dashboard"} target="_blank" rel="noreferrer">{previewTimedOut ? "Conectar repositório na Vercel" : "Abrir painel da Vercel"} <ExternalLink size={13} /></a>
+                    <a href={site.vercelProjectUrl || "https://vercel.com/dashboard"} target="_blank" rel="noreferrer">Abrir projeto Vercel <ExternalLink size={13} /></a>
                   </div>
                   {previewTimedOut && (
                     <button className="github-preview-retry" onClick={() => { setError(""); setPreviewTimedOut(false); setPreview(null); setWaitingPreview(true); setPreviewRetryVersion((value) => value + 1); }}>
