@@ -143,3 +143,26 @@ ul[data-bullet-list] li::marker{color:var(--bullet-color,#78b936)}
   .puck-preview-controls button{flex:1;padding:0 5px}
   .puck-preview-controls button.puck-preview-close{flex:0 0 31px}
 }
+
+/* Ajustes finais de responsividade e estados do projeto */
+.project-preview{padding:18px;background-color:#182235;text-align:initial}
+.project-preview:focus-visible,.project-menu>summary:focus-visible,.project-meta button:focus-visible{outline:2px solid #b9f36b;outline-offset:3px}
+.project-card{position:relative}
+.project-info{min-height:72px}
+.project-meta button:hover{color:#e0ffc0}
+.project-menu-popover button:focus-visible,.puck-toolbar-actions button:focus-visible{outline:2px solid #b9f36b;outline-offset:2px}
+.adailson-columns{min-width:0}
+.adailson-gallery{min-width:0}
+.puck-preview-page .adailson-columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:760px){
+  .dashboard-stats>div{min-width:calc(33.333% - 6px)}
+  .dashboard-stats small{font-size:8px}
+  .dashboard-stats strong{font-size:14px}
+  .puck-preview-page .adailson-columns{grid-template-columns:1fr}
+  .puck-preview-page .adailson-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:430px){
+  .dashboard-stats>div{min-width:calc(50% - 4px)}
+  .project-dialog{padding:22px}
+  .puck-project-name{max-width:105px}
+}
