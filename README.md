@@ -10,6 +10,7 @@ Editor visual para sites conectados ao GitHub, com pré-visualização de branch
 - Reconhecimento de entradas `index.html`, `src/app/layout.tsx`, `app/layout.tsx`, `src/routes/__root.tsx` e `routes/__root.tsx`.
 - Criação de branch isolada `adailson-studio/<site>-<id>`, sem gravar diretamente na branch de produção.
 - Inventário recursivo de todos os diretórios e arquivos versionados, agrupados por rotas, componentes, estilos, mídias, banco de dados, servidor, configurações, documentos e outros.
+- Varredura automática do conteúdo de todos os arquivos textuais compatíveis (com limite agregado de 3 MB), criando um índice pesquisável dentro do código. Segredos e arquivos binários não são lidos como texto.
 - Leitura sob demanda dos conteúdos reais de arquivos de código, páginas, componentes, CSS, configurações, documentação e SQL, com editor de código que salva commits na branch de edição.
 - Pré-visualização de imagens do repositório diretamente no explorador de arquivos.
 - Bloqueio de leitura/edição para `.env.local`, `.env` e arquivos de chaves privadas, preservando credenciais.
