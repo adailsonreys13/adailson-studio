@@ -258,17 +258,82 @@ async function ensureVercelProject(owner, repo, repoId) {
   }
 }
 
-async function createVercelPreviewDeployment(project, repository, branch, commitSha) {
+
+async function detectVercelFramework(token, owner, repo, branch, fallbackFramework, projectFramework) {
+  // Prefer an explicit Vercel framework declaration.
+  try {
+    const vercelConfig = await github(
+      token,
+      "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/vercel.json?ref=" + encodeURIComponent(branch)
+    );
+    const config = JSON.parse(Buffer.from(vercelConfig.content.replace(/\n/g, ""), "base64").toString("utf8"));
+    if (Object.prototype.hasOwnProperty.call(config, "framework")) return config.framework || null;
+  } catch {
+    // The repository may not contain vercel.json.
+  }
+
+  // Detect from the actual dependencies on the edit branch.
+  try {
+    const packageFile = await github(
+      token,
+      "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/package.json?ref=" + encodeURIComponent(branch)
+    );
+    const pkg = JSON.parse(Buffer.from(packageFile.content.replace(/\n/g, ""), "base64").toString("utf8"));
+    const deps = {
+      ...(pkg.dependencies || {}),
+      ...(pkg.devDependencies || {}),
+    };
+    if (deps["@tanstack/react-start"] || deps["@tanstack/solid-start"] || deps["@tanstack/start"]) return "tanstack-start";
+    if (deps.next) return "nextjs";
+    if (deps["@sveltejs/kit"]) return "sveltekit";
+    if (deps.nuxt) return "nuxtjs";
+    if (deps.astro) return "astro";
+    if (deps["react-scripts"]) return "create-react-app";
+    if (deps.vite || deps["@vitejs/plugin-react"] || deps["@vitejs/plugin-react-swc"]) return "vite";
+    if (deps["@remix-run/react"] || deps["@remix-run/dev"]) return "remix";
+  } catch {
+    // Keep the framework inferred from the entry point or existing Vercel project.
+  }
+
+  if (projectFramework) return projectFramework;
+  if (fallbackFramework === "next-app-router") return "nextjs";
+  if (fallbackFramework === "tanstack-start") return "tanstack-start";
+  if (fallbackFramework === "html") return null;
+  return null;
+}
+
+function createVercelProjectSettings(framework, project) {
+  return {
+    buildCommand: null,
+    devCommand: null,
+    framework: framework || project?.framework || null,
+    installCommand: null,
+    outputDirectory: null,
+    rootDirectory: project?.rootDirectory || null,
+  };
+}
+
+async function createVercelPreviewDeployment(project, repository, branch, commitSha, githubToken, framework) {
   if (!project?.id || !project?.name) {
     const error = new Error("A Vercel não retornou o ID do projeto conectado ao repositório.");
     error.status = 502;
     throw error;
   }
-  const created = await vercelRequest("/v13/deployments?forceNew=1", {
+  const detectedFramework = await detectVercelFramework(
+    githubToken,
+    repository.owner.login,
+    repository.name,
+    branch,
+    framework,
+    project.framework,
+  );
+  const created = await vercelRequest("/v13/deployments?forceNew=1&skipAutoDetectionConfirmation=1", {
     method: "POST",
+    repoLabel: repository.full_name,
     body: {
       name: project.name,
       project: project.id,
+      projectSettings: createVercelProjectSettings(detectedFramework, project),
       gitSource: {
         type: "github",
         ref: branch,
@@ -518,7 +583,7 @@ async function importRepository(token, owner, repo) {
   }
 
   const commit = await createCommit(token, owner, repo, branch, files, "chore(adailson-studio): enable visual editing preview");
-  const preview = await createVercelPreviewDeployment(vercelProject, repository, branch, commit.sha);
+  const preview = await createVercelPreviewDeployment(vercelProject, repository, branch, commit.sha, token, entryPoint.framework);
 
 
   return {
@@ -1041,7 +1106,7 @@ async function scanRepository(token, owner, repo, branch) {
     );
     const repository = await getRepo(session.token, owner, repo);
     const project = await ensureVercelProject(owner, repo, repository.id);
-    const preview = await createVercelPreviewDeployment(project, repository, branch, commit.sha);
+    const preview = await createVercelPreviewDeployment(project, repository, branch, commit.sha, session.token);
     return json(res, 200, { path, commitSha: commit.sha, vercelProjectId: project.id, vercelProjectName: project.name, vercelDeploymentId: preview.deploymentId, preview });
   }
 
@@ -1073,7 +1138,7 @@ async function scanRepository(token, owner, repo, branch) {
       );
       const currentSha = branchRef.object.sha;
       const deploymentSha = expectedSha || currentSha;
-      const preview = await createVercelPreviewDeployment(project, repository, branch, deploymentSha);
+      const preview = await createVercelPreviewDeployment(project, repository, branch, deploymentSha, session.token);
       return json(res, 200, {
         ...preview,
         vercelProjectId: project.id,
