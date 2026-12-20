@@ -450,28 +450,56 @@ async function readRepositoryTextFile(token, owner, repo, branch, path) {
     error.status = 403;
     throw error;
   }
+  const file = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(path) + "?ref=" + encodeURIComponent(branch));
+  if (file.encoding !== "base64" || typeof file.content !== "string") {
+    const error = new Error("O GitHub não retornou conteúdo para este arquivo.");
+    error.status = 422;
+    throw error;
+  }
+
+  const base64 = file.content.replace(/\n/g, "");
+  const extension = path.split(".").pop().toLowerCase();
+  const imageTypes = {
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
+    gif: "image/gif", avif: "image/avif",
+  };
+
+  if (imageTypes[extension]) {
+    if ((file.size || 0) > 700000) {
+      const error = new Error("A imagem é maior que 700 KB. Ela continua listada no inventário, mas a prévia direta está limitada para proteger a memória do editor.");
+      error.status = 413;
+      throw error;
+    }
+    return {
+      path,
+      name: path.split("/").pop(),
+      size: file.size || 0,
+      sha: file.sha,
+      binary: true,
+      dataUrl: "data:" + imageTypes[extension] + ";base64," + base64,
+      kind: "asset",
+      htmlUrl: file.html_url,
+    };
+  }
+
   if (!isReadableTextPath(path)) {
-    const error = new Error("Este arquivo é binário. O Studio consegue listar seus metadados, mas esta versão não abre esse formato como código.");
+    const error = new Error("Este arquivo é binário. O Studio lista seus metadados, mas ainda não abre este formato como texto.");
     error.status = 415;
     throw error;
   }
-  const file = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(path) + "?ref=" + encodeURIComponent(branch));
   if ((file.size || 0) > 1000000) {
     const error = new Error("Este arquivo excede o limite de 1 MB do editor de código. Ele continua listado no projeto.");
     error.status = 413;
     throw error;
   }
-  if (file.encoding !== "base64" || typeof file.content !== "string") {
-    const error = new Error("O GitHub não retornou conteúdo textual para este arquivo.");
-    error.status = 422;
-    throw error;
-  }
+
   return {
     path,
     name: path.split("/").pop(),
     size: file.size || 0,
     sha: file.sha,
-    content: Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8"),
+    content: Buffer.from(base64, "base64").toString("utf8"),
+    binary: false,
     kind: fileKind(path),
     htmlUrl: file.html_url,
   };
