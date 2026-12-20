@@ -394,6 +394,89 @@ async function readRepositoryFile(token, owner, repo, path, branch) {
   return Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
 }
 
+
+function isProtectedRepositoryPath(path) {
+  const normalized = String(path || "").replace(/\\/g, "/");
+  const base = normalized.split("/").pop() || "";
+  if (/(^|\/)\.git(\/|$)|(^|\/)node_modules(\/|$)|(^|\/)\.next(\/|$)|(^|\/)dist(\/|$)|(^|\/)build(\/|$)/i.test(normalized)) return true;
+  if (/^\.env(?:\..+)?$/i.test(base) && base.toLowerCase() !== ".env.example") return true;
+  if (/\.(pem|key|p12|pfx|keystore|jks)$/i.test(base)) return true;
+  if (/(^|\/)(id_rsa|id_ed25519|credentials|secrets?)(\.|$)/i.test(normalized)) return true;
+  return false;
+}
+
+function fileKind(path) {
+  const name = path.split("/").pop() || path;
+  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+  if (isProtectedRepositoryPath(path)) return "protected";
+  if (/(^|\/)page\.(tsx?|jsx?)$|(^|\/)route\.(tsx?|jsx?)$/i.test(path) || /(^|\/)routes?\//i.test(path)) return "route";
+  if (/(^|\/)components?\//i.test(path)) return "component";
+  if (/\.(css|scss|sass|less)$/i.test(path)) return "style";
+  if (/\.(png|jpe?g|webp|gif|svg|ico|avif|mp4|webm|mov|woff2?|ttf|otf)$/i.test(path)) return "asset";
+  if (/\.(sql|prisma)$/i.test(path) || /(^|\/)(migrations|supabase)\//i.test(path)) return "database";
+  if (/(^|\/)(actions?|api|server|functions?)\//i.test(path) || /\.(server|action)\.(ts|tsx|js|jsx)$/i.test(path)) return "server";
+  if (/^(package\.json|next\.config\.|vite\.config\.|tsconfig|postcss\.config\.|eslint\.config\.|vercel\.json|\.env\.example)/i.test(name)) return "config";
+  if (/\.(tsx?|jsx?)$/i.test(path)) return "code";
+  if (/\.(json|md|mdx|mjs|cjs|yaml|yml|toml|html|xml|txt|sh|bat)$/i.test(path)) return "document";
+  return "other";
+}
+
+function isReadableTextPath(path) {
+  return /\.(tsx?|jsx?|css|scss|sass|less|json|md|mdx|mjs|cjs|yaml|yml|toml|html|xml|txt|sh|bat|sql|prisma|svg)$/i.test(path);
+}
+
+function treeFileSummary(item) {
+  const kind = fileKind(item.path);
+  return {
+    path: item.path,
+    name: item.path.split("/").pop() || item.path,
+    size: item.size || 0,
+    sha: item.sha,
+    kind,
+    protected: kind === "protected",
+    readable: kind !== "protected" && isReadableTextPath(item.path) && (item.size || 0) <= 1000000,
+  };
+}
+
+async function getBranchTree(token, owner, repo, branch) {
+  const ref = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/ref/heads/" + safeRef(branch));
+  const tree = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/git/trees/" + ref.object.sha + "?recursive=1");
+  return { sha: ref.object.sha, tree };
+}
+
+async function readRepositoryTextFile(token, owner, repo, branch, path) {
+  if (!path || path.length > 500 || path.startsWith("/") || path.split("/").includes("..") || isProtectedRepositoryPath(path)) {
+    const error = new Error("Este arquivo é protegido ou o caminho é inválido.");
+    error.status = 403;
+    throw error;
+  }
+  if (!isReadableTextPath(path)) {
+    const error = new Error("Este arquivo é binário. O Studio consegue listar seus metadados, mas esta versão não abre esse formato como código.");
+    error.status = 415;
+    throw error;
+  }
+  const file = await github(token, "/repos/" + safeSegment(owner) + "/" + safeSegment(repo) + "/contents/" + safePath(path) + "?ref=" + encodeURIComponent(branch));
+  if ((file.size || 0) > 1000000) {
+    const error = new Error("Este arquivo excede o limite de 1 MB do editor de código. Ele continua listado no projeto.");
+    error.status = 413;
+    throw error;
+  }
+  if (file.encoding !== "base64" || typeof file.content !== "string") {
+    const error = new Error("O GitHub não retornou conteúdo textual para este arquivo.");
+    error.status = 422;
+    throw error;
+  }
+  return {
+    path,
+    name: path.split("/").pop(),
+    size: file.size || 0,
+    sha: file.sha,
+    content: Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8"),
+    kind: fileKind(path),
+    htmlUrl: file.html_url,
+  };
+}
+
 function validateOverrides(value) {
   if (!Array.isArray(value) || value.length > 500) {
     const error = new Error("Lista de alterações inválida ou grande demais.");
@@ -553,6 +636,97 @@ async function route(req, res, action) {
     }
     const imported = await importRepository(session.token, String(body.owner), String(body.repo));
     return json(res, 201, imported);
+  }
+
+  if (action === "tree" && method === "GET") {
+    const session = await requireSession(req);
+    const url = new URL(req.url, appUrl());
+    const owner = url.searchParams.get("owner");
+    const repo = url.searchParams.get("repo");
+    const branch = url.searchParams.get("branch");
+    if (!owner || !repo || !branch || !branch.startsWith("adailson-studio/")) {
+      const error = new Error("Informe um repositório e uma branch de edição válida.");
+      error.status = 400;
+      throw error;
+    }
+    const { sha, tree } = await getBranchTree(session.token, owner, repo, branch);
+    const files = (tree.tree || []).filter((item) => item.type === "blob").map(treeFileSummary);
+    const counts = files.reduce((result, file) => {
+      result[file.kind] = (result[file.kind] || 0) + 1;
+      return result;
+    }, {});
+    const directories = new Set();
+    for (const file of files) {
+      const parts = file.path.split("/");
+      for (let index = 1; index < parts.length; index++) directories.add(parts.slice(0, index).join("/"));
+    }
+    return json(res, 200, {
+      branch,
+      treeSha: sha,
+      truncated: !!tree.truncated,
+      totalFiles: files.length,
+      totalDirectories: directories.size,
+      counts,
+      files,
+    });
+  }
+
+  if (action === "file" && method === "GET") {
+    const session = await requireSession(req);
+    const url = new URL(req.url, appUrl());
+    const owner = url.searchParams.get("owner");
+    const repo = url.searchParams.get("repo");
+    const branch = url.searchParams.get("branch");
+    const path = url.searchParams.get("path") || "";
+    if (!owner || !repo || !branch || !branch.startsWith("adailson-studio/")) {
+      const error = new Error("Informe um repositório e uma branch de edição válida.");
+      error.status = 400;
+      throw error;
+    }
+    const file = await readRepositoryTextFile(session.token, owner, repo, branch, path);
+    return json(res, 200, file);
+  }
+
+  if (action === "file-save" && method === "POST") {
+    assertSameOrigin(req);
+    const session = await requireSession(req);
+    const body = await readBody(req);
+    const owner = String(body.owner || "");
+    const repo = String(body.repo || "");
+    const branch = String(body.branch || "");
+    const path = String(body.path || "");
+    const content = body.content;
+    if (!owner || !repo || !branch.startsWith("adailson-studio/") || !path || typeof content !== "string") {
+      const error = new Error("Dados inválidos para salvar o arquivo.");
+      error.status = 400;
+      throw error;
+    }
+    if (isProtectedRepositoryPath(path) || path.startsWith("/") || path.split("/").includes("..") || !isReadableTextPath(path)) {
+      const error = new Error("Este tipo de arquivo não pode ser alterado pelo editor de código.");
+      error.status = 403;
+      throw error;
+    }
+    if (Buffer.byteLength(content, "utf8") > 1000000) {
+      const error = new Error("O arquivo excede o limite de 1 MB para edição.");
+      error.status = 413;
+      throw error;
+    }
+    // Read the current path to ensure it exists on the connected edit branch.
+    await readRepositoryTextFile(session.token, owner, repo, branch, path);
+    const commit = await createCommit(
+      session.token,
+      owner,
+      repo,
+      branch,
+      { [path]: content },
+      String(body.message || "chore(adailson-studio): edit " + path).slice(0, 120),
+    );
+    const preview = await previewDeployment(session.token, owner, repo, branch, commit.sha).catch(() => ({
+      ready: false,
+      state: "building",
+      description: "Arquivo salvo no GitHub. Aguardando a nova prévia da Vercel.",
+    }));
+    return json(res, 200, { path, commitSha: commit.sha, preview });
   }
 
   if (action === "preview" && method === "GET") {
