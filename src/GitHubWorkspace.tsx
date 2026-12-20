@@ -358,6 +358,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
   const [saveMessage, setSaveMessage] = useState("");
   const [error, setError] = useState("");
   const [previewVersion, setPreviewVersion] = useState(0);
+  const [previewWidth, setPreviewWidth] = useState(1440);
 
   const previewLink = site.previewUrl ? editorUrl(site, tokenRef.current) : "";
 
@@ -602,7 +603,7 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
         <section className="github-preview-area">
           <div className="github-preview-toolbar">
             <div><span className="preview-live-dot" /> PRÉ-VISUALIZAÇÃO DA VERCEL <small>{site.previewUrl ? new URL(site.previewUrl).host : "aguardando deploy"}</small></div>
-            <div className="github-preview-devices"><button className="active" title="Desktop"><Monitor size={15} /></button><button title="Tablet"><Tablet size={15} /></button><button title="Celular"><Smartphone size={15} /></button><button title="Atualizar prévia" onClick={() => setPreviewVersion((value) => value + 1)}><RefreshCw size={14} /></button></div>
+            <div className="github-preview-devices"><button className={previewWidth === 1440 ? "active" : ""} title="Desktop" onClick={() => setPreviewWidth(1440)}><Monitor size={15} /></button><button className={previewWidth === 768 ? "active" : ""} title="Tablet" onClick={() => setPreviewWidth(768)}><Tablet size={15} /></button><button className={previewWidth === 390 ? "active" : ""} title="Celular" onClick={() => setPreviewWidth(390)}><Smartphone size={15} /></button><button title="Atualizar prévia" onClick={() => setPreviewVersion((value) => value + 1)}><RefreshCw size={14} /></button></div>
           </div>
 
           {previewLink ? (
@@ -610,10 +611,10 @@ function GitHubSiteEditor({ site, onBack, onUpdate }: {
               key={site.commitSha + "-" + previewVersion}
               ref={iframeRef}
               className="github-preview-iframe"
+              style={{ width: Math.min(previewWidth, 1440), maxWidth: "100%" }}
               src={previewLink}
               title={"Prévia de " + site.fullName}
               allow="clipboard-read; clipboard-write"
-              onLoad={() => setRuntimeReady(false)}
             />
           ) : (
             <div className="github-preview-waiting">
