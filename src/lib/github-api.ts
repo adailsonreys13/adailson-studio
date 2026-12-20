@@ -24,6 +24,7 @@ export type GitHubSite = {
   defaultBranch: string;
   branch: string;
   indexPath: string;
+  framework: "html" | "next-app-router" | "tanstack-start";
   assetDir: string;
   htmlUrl: string;
   private: boolean;
@@ -88,6 +89,7 @@ export function importGitHubRepository(owner: string, repo: string): Promise<{
   defaultBranch: string;
   branch: string;
   indexPath: string;
+  framework: "html" | "next-app-router" | "tanstack-start";
   assetDir: string;
   commitSha: string;
   htmlUrl: string;
