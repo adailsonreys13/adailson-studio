@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import {
-  ArrowRight, Check, Clock3, Code2, Copy, Download, FileUp, FolderOpen,
+  ArrowRight, Check, Clock3, Code2, Copy, Download, FileUp, FolderOpen, Github,
   LayoutTemplate, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import PuckEditor from "./PuckEditor";
+import GitHubWorkspace from "./GitHubWorkspace";
 import {
   duplicateProject, exportProjectJSON, loadProjects, makeProject, parseProjectImport,
   persistProjects, updateProject,
@@ -25,6 +26,10 @@ function App() {
   const [dialog, setDialog] = useState<"create" | "rename" | null>(null);
   const [projectName, setProjectName] = useState("");
   const [renameId, setRenameId] = useState<string | null>(null);
+  const [githubOpen, setGithubOpen] = useState(() => {
+    const status = new URLSearchParams(window.location.search).get("github");
+    return status === "connected" || status === "error";
+  });
   const importInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -126,6 +131,7 @@ function App() {
         </div>
         <div className="top-actions">
           <span className="github-status"><span className="status-dot" /> Editor visual ativo</span>
+          <button className="github-connect-topbar" onClick={() => setGithubOpen(true)}><Github size={15} /> Conectar GitHub</button>
           <button className="avatar" aria-label="Adailson Studio">AS</button>
         </div>
       </header>
@@ -139,6 +145,9 @@ function App() {
             <div className="welcome-actions">
               <button className="primary-button" onClick={() => { setProjectName("Meu novo site"); setDialog("create"); }}>
                 <Plus size={17} /> Criar projeto
+              </button>
+              <button className="secondary-button" onClick={() => setGithubOpen(true)}>
+                <Github size={16} /> Conectar site do GitHub
               </button>
               <button className="secondary-button" onClick={() => importInput.current?.click()}>
                 <Upload size={16} /> Importar backup
@@ -244,6 +253,7 @@ function App() {
       )}
 
       {toast && <div className="toast"><Check size={16} />{toast}</div>}
+      <GitHubWorkspace open={githubOpen} onClose={() => setGithubOpen(false)} />
     </main>
   );
 }
